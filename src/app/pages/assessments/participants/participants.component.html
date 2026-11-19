@@ -352,11 +352,12 @@
                 <mat-label>{{ 'Modelo de E-mail' | translate }}</mat-label>
                 <mat-icon matPrefix class="filter-icon">mail_outline</mat-icon>
                 <mat-select [formControl]="templateFormControl" (selectionChange)="onTemplateChange()">
-                  <mat-option *ngFor="let template of mailTemplates" [value]="template.id">
+                  <mat-option *ngFor="let template of selectableMailTemplates" [value]="template.id">
                     {{ template.name }} — {{ getFriendlyEmailType(template.emailType) }}
                   </mat-option>
                 </mat-select>
-                <mat-hint *ngIf="filterProject && !mailTemplates.length">{{ 'Nenhum modelo disponível para este cliente' | translate }}</mat-hint>
+                <mat-hint *ngIf="filterProject && !selectableMailTemplates.length">{{ 'Nenhum modelo disponível para este cliente' | translate }}</mat-hint>
+                <mat-hint *ngIf="filterProject && selectableMailTemplates.length">{{ 'participants.inviteTemplatesOnlyHint' | translate }}</mat-hint>
               </mat-form-field>
 
               <mat-form-field appearance="outline" class="setup-field flex-1"
@@ -751,7 +752,7 @@
           <mat-label>{{ 'Modelo de E-mail' | translate }}</mat-label>
           <mat-icon matPrefix>mail_outline</mat-icon>
           <mat-select [formControl]="templateFormControl" (selectionChange)="onTemplateChange()">
-            <mat-option *ngFor="let template of mailTemplates" [value]="template.id">
+            <mat-option *ngFor="let template of selectableMailTemplates" [value]="template.id">
               {{ template.name }} — {{ getFriendlyEmailType(template.emailType) }}
             </mat-option>
           </mat-select>

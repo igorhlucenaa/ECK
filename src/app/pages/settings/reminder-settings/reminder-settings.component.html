@@ -6,6 +6,11 @@
   [subtitle]="'reminders.settings.pageSubtitle' | translate"
 ></app-page-header>
 
+<div class="rs-info-banner" *ngIf="clients.length > 0">
+  <mat-icon>info</mat-icon>
+  <p>{{ 'reminders.settings.activeProjectsOnly' | translate }}</p>
+</div>
+
 <!-- Estado vazio -->
 <mat-card class="rs-empty-card" *ngIf="!isLoading && clients.length === 0">
   <mat-icon>notifications_off</mat-icon>

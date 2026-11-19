@@ -81,6 +81,15 @@
   .field-half { flex: 1; min-width: 200px; }
 }
 
+.validity-hint {
+  margin: -2px 0 12px;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #64748b;
+  width: 100%;
+}
+
 .field-icon {
   color: #8a8fa8;
   font-size: 18px;

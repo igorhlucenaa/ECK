@@ -57,6 +57,8 @@ import { AppPageHeaderComponent } from 'src/app/components/page-header/page-head
 export class NewCreditOrderComponent implements OnInit {
   orderForm!: FormGroup;
   clients: Array<{ id: string; name: string }> = [];
+  /** Evita sobrescrever a validade após o usuário escolher outra data manualmente. */
+  private validityManuallyEdited = false;
 
   constructor(
     private fb: FormBuilder,
@@ -81,15 +83,24 @@ export class NewCreditOrderComponent implements OnInit {
       notes: [''],
     });
 
-    // Auto-preenche validade com início + 12 meses e atualiza validador de data mínima
+    this.orderForm.get('validityDate')?.valueChanges.subscribe(() => {
+      const normalized = this.coerceDateValue(this.orderForm.get('validityDate')?.value);
+      if (normalized) {
+        this.validityManuallyEdited = true;
+      }
+    });
+
+    // Sugestão: início + 1 ano (somente enquanto o usuário não alterar a validade)
     this.orderForm.get('startDate')?.valueChanges.subscribe((startDate) => {
       const validityControl = this.orderForm.get('validityDate');
       const normalizedStartDate = this.coerceDateValue(startDate);
 
       if (normalizedStartDate && validityControl) {
-        const autoValidity = new Date(normalizedStartDate);
-        autoValidity.setFullYear(autoValidity.getFullYear() + 1);
-        validityControl.setValue(autoValidity, { emitEvent: false });
+        if (!this.validityManuallyEdited) {
+          const autoValidity = new Date(normalizedStartDate);
+          autoValidity.setFullYear(autoValidity.getFullYear() + 1);
+          validityControl.setValue(autoValidity, { emitEvent: false });
+        }
         validityControl.setValidators([
           Validators.required,
           this.minDateValidator(normalizedStartDate),

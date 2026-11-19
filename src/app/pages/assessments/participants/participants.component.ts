@@ -135,6 +135,20 @@ interface Assessment {
   name: string;
 }
 
+/** Tipos permitidos em Participantes → Configuração de envio (disparo inicial). */
+const PARTICIPANT_DISPATCH_EMAIL_TYPES = new Set([
+  'conviteAvaliador',
+  'conviteRespondente',
+  'convite',
+  'cadastro',
+]);
+
+const PARTICIPANT_REMINDER_EMAIL_TYPES = new Set([
+  'lembreteAvaliador',
+  'lembreteRespondente',
+  'lembrete',
+]);
+
 @Component({
   selector: 'app-participants',
   standalone: true,
@@ -200,6 +214,16 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
 
   get canManageParticipantData(): boolean {
     return hasPermission(this.userRole as AppRole, 'criar');
+  }
+
+  /** Modelos listados na tela de participantes (sem lembrete — use Lembretes automáticos). */
+  get selectableMailTemplates(): MailTemplate[] {
+    if (this.isEmailSendingMode) {
+      return this.mailTemplates;
+    }
+    return this.mailTemplates.filter((t) =>
+      PARTICIPANT_DISPATCH_EMAIL_TYPES.has(t.emailType)
+    );
   }
 
   get canEditParticipants(): boolean {
@@ -916,7 +940,7 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
       );
       const snapshot = await getDocs(templatesQuery);
 
-      this.mailTemplates = snapshot.docs.map((doc) => ({
+      const allTemplates = snapshot.docs.map((doc) => ({
         id: doc.id,
         name: doc.data()['name'] || 'Sem Nome',
         content: doc.data()['content'] || '',
@@ -924,6 +948,20 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
         subject: doc.data()['subject'] || '',
         clientId: doc.data()['clientId'] || '',
       }));
+
+      this.mailTemplates = this.isEmailSendingMode
+        ? allTemplates
+        : allTemplates.filter((t) => PARTICIPANT_DISPATCH_EMAIL_TYPES.has(t.emailType));
+
+      if (this.templateFormControl.value) {
+        const stillValid = this.mailTemplates.some(
+          (t) => t.id === this.templateFormControl.value
+        );
+        if (!stillValid) {
+          this.templateFormControl.setValue('');
+          this.selectedTemplate = null;
+        }
+      }
 
       if (this.mailTemplates.length === 0) {
         this.snackBar.open(
@@ -1574,6 +1612,20 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
       const templateDoc = await getDoc(doc(this.firestore, 'mailTemplates', selectedTemplateId));
       if (!templateDoc.exists()) {
         throw new Error('Template nao encontrado.');
+      }
+
+      const dispatchEmailType =
+        (templateDoc.data()['emailType'] as string) || this.selectedTemplate?.emailType || '';
+      if (
+        !this.isEmailSendingMode &&
+        PARTICIPANT_REMINDER_EMAIL_TYPES.has(dispatchEmailType)
+      ) {
+        this.snackBar.open(
+          this.translate.instant('participants.reminderUseSettings'),
+          this.translate.instant('Fechar'),
+          { duration: 5000 }
+        );
+        return;
       }
 
       let projectIdForDeadline = this.filterProject;
