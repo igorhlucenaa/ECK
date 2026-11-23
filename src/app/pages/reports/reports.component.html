@@ -231,6 +231,19 @@
   </div>
 </div>
 
+<div class="rp-no-project-banner"
+     *ngIf="formWithoutActiveProject && assessmentControl.value && !clientTemplateLibraryMode && !isIndividualMode">
+  <mat-icon>info</mat-icon>
+  <div class="rp-no-project-banner__text">
+    <strong>{{ 'reports.formWorkflow.noProjectBannerTitle' | translate }}</strong>
+    <span>{{ 'reports.formWorkflow.noProjectBannerBody' | translate }}</span>
+  </div>
+  <button mat-stroked-button type="button" (click)="enterClientTemplateLibrary()">
+    <mat-icon>library_books</mat-icon>
+    {{ 'Templates do cliente' | translate }}
+  </button>
+</div>
+
 <!-- ===================== WORKFLOW TABS ===================== -->
 <div class="rp-workflow">
 
@@ -250,17 +263,17 @@
   <!-- Tab: Competências (oculta para visualizador) -->
   <div class="rp-workflow-tab rp-workflow-tab--clickable"
        *ngIf="currentUserRole !== 'viewer'"
-       [class.rp-workflow-tab--done]="competencias.length > 0 && selectedTabIndex !== 0"
+       [class.rp-workflow-tab--done]="!clientTemplateLibraryMode && competencias.length > 0 && selectedTabIndex !== 0"
        [class.rp-workflow-tab--active]="selectedTabIndex === 0"
-       [class.rp-workflow-tab--disabled]="!selectedAssessmentId"
-       (click)="selectedAssessmentId && goToTab(0)"
+       [class.rp-workflow-tab--disabled]="!clientTemplateLibraryMode && !selectedAssessmentId"
+       (click)="(clientTemplateLibraryMode || selectedAssessmentId) && goToTab(0)"
        matTooltip="{{ !selectedAssessmentId ? ('reports.formWorkflow.selectFormFirstTooltip' | translate) : '' }}">
     <div class="rp-workflow-tab__icon">
       <mat-icon>psychology</mat-icon>
     </div>
     <div class="rp-workflow-tab__label">
       <strong>{{ 'Competências' | translate }}</strong>
-      <span>{{ competencias.length > 0 ? (competencias.length + ' ' + (competencias.length === 1 ? ('ativa' | translate) : ('ativas' | translate))) : ('Configure' | translate) }}</span>
+      <span>{{ clientTemplateLibraryMode ? ('—' | translate) : (competencias.length > 0 ? (competencias.length + ' ' + (competencias.length === 1 ? ('ativa' | translate) : ('ativas' | translate))) : ('Configure' | translate)) }}</span>
     </div>
   </div>
 
@@ -284,9 +297,9 @@
   <!-- Tab: Visualizar -->
   <div class="rp-workflow-tab rp-workflow-tab--clickable"
        [class.rp-workflow-tab--active]="selectedTabIndex === 2"
-       [class.rp-workflow-tab--disabled]="currentUserRole !== 'viewer' && competencias.length === 0"
-       (click)="(currentUserRole === 'viewer' || competencias.length > 0) && goToTab(2)"
-       matTooltip="{{ currentUserRole !== 'viewer' && competencias.length === 0 ? ('Configure as competências primeiro' | translate) : '' }}">
+       [class.rp-workflow-tab--disabled]="currentUserRole !== 'viewer' && !clientTemplateLibraryMode && competencias.length === 0"
+       (click)="(currentUserRole === 'viewer' || clientTemplateLibraryMode || competencias.length > 0) && goToTab(2)"
+       matTooltip="{{ currentUserRole !== 'viewer' && !clientTemplateLibraryMode && competencias.length === 0 ? ('Configure as competências primeiro' | translate) : '' }}">
     <div class="rp-workflow-tab__icon">
       <mat-icon>preview</mat-icon>
     </div>

@@ -13,7 +13,8 @@ export interface ReportTemplateManageDialogData {
   targetClientName?: string;
   /** Admin master vê templates de todos os clientes só neste modal. */
   showTemplatesFromOtherClients?: boolean;
-  onCreate: (name: string) => Promise<boolean>;
+  /** Retorna o id do novo template ou null se falhou. */
+  onCreate: (name: string) => Promise<string | null>;
   onDuplicate: (sourceId: string, name: string) => Promise<string | null>;
   onRename: (id: string, name: string) => Promise<boolean>;
   onListRefresh: () => Promise<{ id: string; name: string }[]>;
@@ -108,10 +109,14 @@ export class ReportTemplateManageDialogComponent implements OnInit, OnDestroy {
 
     this.busy = true;
     try {
-      const ok = await this.data.onCreate(nome);
-      if (ok) {
+      const newId = await this.data.onCreate(nome);
+      if (newId) {
         this.nomeNovoTemplate.reset();
-        this.closeWithRefresh();
+        this.data.templates = await this.data.onListRefresh();
+        this.lastSelectedId = newId;
+        this.selectedId.setValue(newId, { emitEvent: true });
+        this.duplicateOkMessage = this.translate.instant('reportTemplates.manage.createOk');
+        this.cdr.markForCheck();
       }
     } finally {
       this.busy = false;

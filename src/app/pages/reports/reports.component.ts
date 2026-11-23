@@ -889,6 +889,8 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   projectSelectionRequired = false;
   /** true quando o projeto foi deduzido automaticamente (1 candidato). */
   projectAutoDeduced = false;
+  /** Formulário selecionado sem projeto ativo vinculado (só configuração / biblioteca). */
+  formWithoutActiveProject = false;
   /** Template fixo vinculado ao projeto selecionado (sem troca manual). */
   /** Modo biblioteca: criar/editar templates do cliente sem projeto ou avaliação. */
   clientTemplateLibraryMode = false;
@@ -1796,10 +1798,10 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
               await this.applyProjectReportTemplate(projectId);
             }
           } else if (loadGeneration === this.filterContextGeneration && !this.isBatchGenerating) {
-            this.dataSource = [];
-            this.avaliadosDisponiveis = [];
+            await this.loadFormContextWithoutActiveProject(loadGeneration);
           }
         } else {
+          this.formWithoutActiveProject = false;
           this.filterProjectControl.setValue('', { emitEvent: false });
           this.projectSelectionRequired = false;
           this.projectAutoDeduced = false;
@@ -5955,50 +5957,42 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   // Salvar template no Firestore
-  async salvarTemplateNoFirebase(nomeOverride?: string): Promise<boolean> {
+  /** Salva novo template. Retorna o id criado ou null em falha/validação. */
+  async salvarTemplateNoFirebase(nomeOverride?: string): Promise<string | null> {
     const nome = (nomeOverride ?? this.nomeTemplateControl.value ?? '').trim();
     if (!nome) {
       this.snackBar.open(this.t('Por favor, dê um nome ao template.'), this.t('Fechar'), { duration: 3000 });
-      return false;
+      return null;
     }
     const clientId = this.getReportClientId();
     if (!clientId) {
       this.snackBar.open(this.t('Selecione um cliente antes de salvar o template.'), this.t('Fechar'), { duration: 3000 });
-      return false;
+      return null;
     }
     this.ensureEditorConfigForTemplates();
     const sanitize = (val: any) => JSON.parse(JSON.stringify(val ?? []));
-    // Salvar configuração de seções com competenciasIds zerados — templates são reutilizáveis
-    // entre avaliações, então não devem fixar competências de uma avaliação específica.
     const configuracaoSemCompetencias = sanitize(this.relatorioConfiguracao).map((sec: any) => ({
       ...sec,
       competenciasIds: []
     }));
-    const competenciasModelo = sanitize(
-      (this.competencias || []).map((c) => ({
-        nome: c.nome,
-        descricao: c.descricao || '',
-        perguntasIds: Array.isArray(c.perguntasIds) ? [...c.perguntasIds] : [],
-      }))
-    );
     const templateData = {
       nome,
       clientId,
       configuracao: configuracaoSemCompetencias,
       documentoConfig: sanitize(this.documentoConfig),
-      competenciasModelo,
+      competenciasModelo: [],
       criadoEm: new Date()
     };
     try {
-      await addDoc(collection(this.firestore, 'reportTemplates'), templateData);
+      const newRef = await addDoc(collection(this.firestore, 'reportTemplates'), templateData);
       this.snackBar.open(this.t('Template salvo com sucesso!'), this.t('Fechar'), { duration: 3000 });
       this.nomeTemplateControl.reset();
       await this.carregarTemplatesSalvos();
-      return true;
+      return newRef.id;
     } catch (e) {
       console.error('Erro ao salvar template: ', e);
       this.snackBar.open(this.t('Ocorreu um erro ao salvar o template.'), this.t('Fechar'), { duration: 3000 });
-      return false;
+      return null;
     }
   }
 
@@ -6062,7 +6056,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
         clientId,
         configuracao: sanitize(data['configuracao']),
         documentoConfig: sanitize(data['documentoConfig']),
-        competenciasModelo: sanitize(data['competenciasModelo']),
+        competenciasModelo: [],
         criadoEm: new Date(),
         duplicadoDe: sourceId,
       };
@@ -6172,6 +6166,13 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     this.clientTemplateLibraryMode = true;
+    this.formWithoutActiveProject = false;
+    this.clearIndividualReportContext();
+    this.competencias = [];
+    this.invalidateCache();
+    if (this.selectedTemplateId.disabled) {
+      this.selectedTemplateId.enable({ emitEvent: false });
+    }
     await this.carregarTemplatesSalvos();
     this.ensureEditorConfigForTemplates();
     this.goToTab(1);
@@ -6189,6 +6190,13 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!clientId) {
       this.snackBar.open(this.t('Selecione um cliente antes de gerenciar templates.'), this.t('Fechar'), { duration: 3000 });
       return;
+    }
+    if (this.projectTemplateLocked && !this.clientTemplateLibraryMode) {
+      this.clientTemplateLibraryMode = true;
+      this.competencias = [];
+      if (this.selectedTemplateId.disabled) {
+        this.selectedTemplateId.enable({ emitEvent: false });
+      }
     }
     await this.carregarTemplatesSalvos();
     this.ensureEditorConfigForTemplates();
@@ -6229,14 +6237,25 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (result?.refresh) {
       await this.carregarTemplatesSalvos();
     }
-    if (result?.selectedTemplateId && !this.projectTemplateLocked) {
-      this.selectedTemplateId.setValue(result.selectedTemplateId);
+    if (
+      result?.selectedTemplateId &&
+      (this.clientTemplateLibraryMode || !this.projectTemplateLocked)
+    ) {
+      this.selectedTemplateId.setValue(result.selectedTemplateId, { emitEvent: true });
+      if (this.clientTemplateLibraryMode) {
+        await this.aplicarTemplateSelecionado();
+      }
     }
     this.cdr.markForCheck();
   }
 
   private async onTemplateDropdownChanged(): Promise<void> {
-    if (!this.templateAutoApplyReady || this.projectTemplateLocked) return;
+    if (
+      !this.templateAutoApplyReady ||
+      (this.projectTemplateLocked && !this.clientTemplateLibraryMode)
+    ) {
+      return;
+    }
 
     const id = this.selectedTemplateId.value;
     if (!id || id === this.appliedTemplateId) return;
@@ -6294,26 +6313,35 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       );
       this.relatorioConfiguracao = secoes;
 
-      // Preencher automaticamente o nome do template no campo de nome
       if (templateData['nome']) {
         this.nomeTemplateControl.setValue(templateData['nome']);
       }
-
-      const modelo: { nome?: string; descricao?: string; perguntasIds?: string[] }[] = Array.isArray(
-        templateData['competenciasModelo']
-      )
-        ? templateData['competenciasModelo']
-        : [];
-      if (modelo.length > 0) {
-        this.applyCompetenciasModeloFromTemplate(modelo);
+      if (this.clientTemplateLibraryMode) {
+        this.competencias = [];
+        this.invalidateCache();
       }
 
-      // Injetar as competências ativas em todas as seções que dependem delas
-      if (this.competencias.length > 0) {
-        const compIds = this.competencias.map(c => c.id);
-        this.relatorioConfiguracao.forEach(sec => {
-          if (['resumo', 'graficos', 'tabela', 'tabela_detalhada', 'grafico_defasagem', 'competencia_detalhada', 'janela_johari', 'perguntas_abertas'].includes(sec.tipo)) {
+      const tiposComCompetencias = [
+        'resumo',
+        'graficos',
+        'tabela',
+        'tabela_detalhada',
+        'grafico_defasagem',
+        'competencia_detalhada',
+        'janela_johari',
+        'perguntas_abertas',
+      ];
+      if (!this.clientTemplateLibraryMode && this.competencias.length > 0) {
+        const compIds = this.competencias.map((c) => c.id);
+        this.relatorioConfiguracao.forEach((sec) => {
+          if (tiposComCompetencias.includes(sec.tipo)) {
             sec.competenciasIds = [...compIds];
+          }
+        });
+      } else {
+        this.relatorioConfiguracao.forEach((sec) => {
+          if (tiposComCompetencias.includes(sec.tipo)) {
+            sec.competenciasIds = [];
           }
         });
       }
@@ -7742,14 +7770,12 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (candidates.length === 0) {
       this.projectSelectionRequired = false;
       this.projectAutoDeduced = false;
+      this.formWithoutActiveProject = true;
       this.filterProjectControl.setValue('', { emitEvent: false });
-      this.snackBar.open(
-        this.t('reports.formWorkflow.noProjectUsesForm'),
-        this.t('Fechar'),
-        { duration: 4000 }
-      );
       return false;
     }
+
+    this.formWithoutActiveProject = false;
 
     if (candidates.length === 1) {
       this.projectSelectionRequired = false;
@@ -7777,10 +7803,39 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     return false;
   }
 
+  /**
+   * Carrega grupos de competências do formulário sem buscar respostas/participantes
+   * (evita dados de outro cliente quando não há projeto ativo).
+   */
+  private async loadFormContextWithoutActiveProject(
+    expectedGeneration = this.filterContextGeneration
+  ): Promise<void> {
+    if (!this.selectedAssessmentId) {
+      return;
+    }
+    this.clearIndividualReportContext();
+    this.dataSource = [];
+    this.displayedColumns = [];
+    this.dynamicColumns = [];
+    this.avaliadosDisponiveis = [];
+    this.selectedAvaliado = null;
+    this.avaliadoControl.setValue('', { emitEvent: false });
+    this.participantsCache.clear();
+    this.participantDataById.clear();
+    this.blockedParticipantIds.clear();
+    this.resetProjectTemplateState();
+    await this.loadAllCompetencies();
+    if (this.isFilterContextStale(expectedGeneration)) {
+      return;
+    }
+    this.cdr.markForCheck();
+  }
+
   async onFilterClientChange(): Promise<void> {
     const loadGeneration = this.filterContextGeneration;
     const clientId = this.filterClientControl.value;
     this.clientTemplateLibraryMode = false;
+    this.formWithoutActiveProject = false;
     this.filterProjectControl.setValue('');
     this.filterProjects = [];
     this.selectedClientId = clientId || null;
@@ -7791,6 +7846,12 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.projectAutoDeduced = false;
     this.projectsForAssessment = [];
     this.clientAssessments = [];
+
+    this.clearIndividualReportContext();
+    this.competencias = [];
+    this.allCompetencies = [];
+    this.dataSource = [];
+    this.selectedAssessmentId = '';
 
     // Limpa avaliação ao mudar de cliente
     this.assessmentControl.setValue('', { emitEvent: false });
@@ -7880,6 +7941,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.filterContextGeneration++;
     this.clientTemplateLibraryMode = false;
+    this.formWithoutActiveProject = false;
     this.dismissOpenSelectOverlays();
     this.loadingService.reset();
     this.isLoading = false;
@@ -8932,12 +8994,11 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.selectedTabIndex = Math.min(2, Math.max(0, step));
   }
 
-  private notifyReportsSessionRestored(): void {
-    this.snackBar.open(
-      this.t('Relatório restaurado — continue de onde parou.'),
-      this.t('Fechar'),
-      { duration: 4500 }
-    );
+  private notifyReportsSessionRestored(templateLibraryOnly = false): void {
+    const message = templateLibraryOnly
+      ? this.t('reports.sessionRestoredLibrary')
+      : this.t('Relatório restaurado — continue de onde parou.');
+    this.snackBar.open(message, this.t('Fechar'), { duration: 4500 });
   }
 
   /** Restaura cliente/avaliação/aba ao voltar de Competências (sem fluxo de export de projeto). */
@@ -8962,7 +9023,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
         this.selectedTemplateId.setValue(templateId, { emitEvent: false });
         await this.aplicarTemplateSelecionado();
       }
-      this.notifyReportsSessionRestored();
+      this.notifyReportsSessionRestored(true);
       return;
     }
 
@@ -8995,6 +9056,8 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       if (linkedProjectId) {
         await this.applyProjectReportTemplate(linkedProjectId);
       }
+    } else {
+      await this.loadFormContextWithoutActiveProject();
     }
 
     const templateId = params['templateId'] as string | undefined;
@@ -10030,15 +10093,16 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       : null;
   }
 
+  private clearIndividualReportContext(): void {
+    this.selectedAvaliado = null;
+    this.avaliadoControl.setValue('', { emitEvent: false });
+    this.avaliadosDisponiveis = [];
+  }
+
   // Método para limpar a seleção de avaliado
   limparSelecaoAvaliado(): void {
-    this.selectedAvaliado = null;
-    this.avaliadoControl.setValue('');
-    console.log('Seleção de avaliado limpa');
-
-    // Forçar atualização da view
+    this.clearIndividualReportContext();
     this.cdr.detectChanges();
-
     this.snackBar.open(this.t('Seleção de avaliado limpa.'), this.t('Fechar'), { duration: 3000 });
   }
 
