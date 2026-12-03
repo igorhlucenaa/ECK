@@ -16,7 +16,19 @@ import {
   calcularMediaPorGrupos,
 } from './reports-utils';
 import { MatTableModule } from '@angular/material/table';
-import { Firestore, collection, getDocs, doc, getDoc, addDoc, setDoc, deleteDoc, updateDoc } from '@angular/fire/firestore';
+import {
+  Firestore,
+  collection,
+  getDocs,
+  doc,
+  getDoc,
+  addDoc,
+  setDoc,
+  deleteDoc,
+  updateDoc,
+  QueryDocumentSnapshot,
+  DocumentData,
+} from '@angular/fire/firestore';
 import * as XLSX from 'xlsx';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSelectModule } from '@angular/material/select';
@@ -1948,11 +1960,53 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   async loadAssessments() {
     this.loadingService.show('Carregando avaliações...');
     try {
-      const assessmentsSnap = await getDocs(collection(this.firestore, 'assessments'));
-      this.assessments = assessmentsSnap.docs.map(doc => ({
-        id: doc.id,
-        name: doc.data()['name'] || doc.data()['surveyJSON']?.['title'] || doc.id
-      }));
+      const assessmentsCollection = collection(this.firestore, 'assessments');
+      const docMap = new Map<string, { id: string; name: string }>();
+      const pushDoc = (id: string, data: Record<string, unknown>) => {
+        if (!docMap.has(id)) {
+          docMap.set(id, {
+            id,
+            name:
+              (data['name'] as string) ||
+              (data['surveyJSON'] as { title?: string } | undefined)?.title ||
+              id,
+          });
+        }
+      };
+
+      const role = this.currentUserRole;
+      if (role === 'admin_master') {
+        const assessmentsSnap = await getDocs(assessmentsCollection);
+        assessmentsSnap.docs.forEach((d) => pushDoc(d.id, d.data()));
+      } else if (role === 'admin_client') {
+        const clientIds = await this.authService.getCurrentUserClientIds();
+        for (let i = 0; i < clientIds.length; i += 10) {
+          const chunk = clientIds.slice(i, i + 10);
+          const snap = await getDocs(
+            query(assessmentsCollection, where('clientId', 'in', chunk))
+          );
+          snap.docs.forEach((d) => pushDoc(d.id, d.data()));
+        }
+        const globalSnap = await getDocs(
+          query(assessmentsCollection, where('isGlobalTemplate', '==', true))
+        );
+        globalSnap.docs.forEach((d) => pushDoc(d.id, d.data()));
+      } else if (role === 'viewer' && this.viewerProjectIds.size > 0) {
+        const projectIds = [...this.viewerProjectIds];
+        for (let i = 0; i < projectIds.length; i += 10) {
+          const chunk = projectIds.slice(i, i + 10);
+          const snap = await getDocs(
+            query(assessmentsCollection, where('projectId', 'in', chunk))
+          );
+          snap.docs.forEach((d) => pushDoc(d.id, d.data()));
+        }
+        const globalSnap = await getDocs(
+          query(assessmentsCollection, where('isGlobalTemplate', '==', true))
+        );
+        globalSnap.docs.forEach((d) => pushDoc(d.id, d.data()));
+      }
+
+      this.assessments = [...docMap.values()];
       if (this.filterClientControl.value && this.clientAssessments.length > 0) {
         this.syncFilteredAssessmentsFromClientScope();
       } else if (!this.filterClientControl.value) {
@@ -3885,14 +3939,17 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       name: doc.data()['nome'] || doc.id
     }));
 
-    // Legado: relatórios criados antes do escopo por cliente (sem clientId)
-    const allSnap = await getDocs(collection(this.firestore, 'reports'));
-    const legacy = allSnap.docs
-      .filter(d => !d.data()['clientId'])
-      .map(doc => ({ id: doc.id, name: doc.data()['nome'] || doc.id }));
-
     const merged = new Map<string, { id: string; name: string }>();
-    [...legacy, ...byClient].forEach(r => merged.set(r.id, r));
+    byClient.forEach((r) => merged.set(r.id, r));
+
+    if (this.currentUserRole === 'admin_master') {
+      const allSnap = await getDocs(collection(this.firestore, 'reports'));
+      allSnap.docs
+        .filter((d) => !d.data()['clientId'])
+        .forEach((doc) =>
+          merged.set(doc.id, { id: doc.id, name: doc.data()['nome'] || doc.id })
+        );
+    }
     this.savedReports = [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   }
 
@@ -9217,7 +9274,22 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.cdr.detectChanges();
     try {
       const allowedClientIds = new Set((this.clients || []).map((c) => c.id).filter(Boolean));
-      const snap = await getDocs(collection(this.firestore, 'competencyGroups'));
+      const groupsCol = collection(this.firestore, 'competencyGroups');
+      let snap;
+      if (this.currentUserRole === 'admin_master') {
+        snap = await getDocs(groupsCol);
+      } else if (allowedClientIds.size > 0) {
+        const ids = [...allowedClientIds];
+        const merged = new Map<string, QueryDocumentSnapshot<DocumentData>>();
+        for (let i = 0; i < ids.length; i += 10) {
+          const chunk = ids.slice(i, i + 10);
+          const part = await getDocs(query(groupsCol, where('clientId', 'in', chunk)));
+          part.docs.forEach((d) => merged.set(d.id, d));
+        }
+        snap = { docs: [...merged.values()] };
+      } else {
+        snap = { docs: [] };
+      }
       const assessmentNames: { [id: string]: string } = {};
       this.assessments.forEach((a) => {
         assessmentNames[a.id] = a.name;

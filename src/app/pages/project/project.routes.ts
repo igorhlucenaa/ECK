@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { ProjectsListComponent } from './projects-list/projects-list.component';
 import { ProjectDetailComponent } from './project-detail/project-detail.component';
 import { AuthGuard } from 'src/app/guards/auth.guard';
+import { ProjectClientGuard } from 'src/app/guards/project-client.guard';
 import { ProjectUsersComponent } from './project-users/project-users.component';
 import { EmailTemplateListComponent } from './email-template-list/email-template-list.component';
 import { EmailTemplateFormComponent } from './email-template-list/email-template-form/email-template-form.component';
@@ -30,7 +31,7 @@ export const ProjectsRoutes: Routes = [
   {
     path: ':id/edit',
     component: ProjectDetailComponent,
-    canActivate: [AuthGuard],
+    canActivate: [AuthGuard, ProjectClientGuard],
     data: { role: CLIENT_SCOPE_ALLOWED },
   },
   {

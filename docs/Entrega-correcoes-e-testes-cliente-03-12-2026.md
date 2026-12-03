@@ -1,9 +1,7 @@
 # ECK360 — Correções entregues e relatório de testes
 
-**Destinatário:** cliente / equipe de homologação  
 **Sistema:** Avaliação 360° (ECK360)  
 **Referência:** ajustes de **novembro/2025** e complementos de **03/12/2026**  
-**Projeto Firebase:** `pwa-workana`
 
 ---
 
@@ -147,12 +145,42 @@ Até o deploy do **hosting**, usuários em **produção** continuam com a interf
 
 ---
 
-## 6. Documentação técnica interna (referência)
+## 6. Isolamento por cliente (Admin Cliente) — 03/12/2026
+
+**Problema reportado:** usuário Admin Cliente do cliente *QA ECK360 – 0212* via no console/listas dados de outros clientes; URL `/projects/{id}/edit` abria projetos alheios com ações ativas.
+
+**Correções:**
+
+1. **Firestore Security Rules** (`firestore.rules` + `firebase.json`) — leitura/escrita de `projects`, `participants`, `assessments` (+ `results`), `reports`, `clients`, `mailTemplates`, etc. restritas ao `userAccess/{uid}` (coleção espelho).
+2. **Cloud Function `syncUserAccess`** — no login e ao restaurar sessão, grava `role`, `clients[]` e `projectIds[]` (viewer) em `userAccess/{uid}`.
+3. **Front** — listagens com `where('clientId', 'in', …)`; `ProjectClientGuard` em `/projects/:id/edit`; remoção de `getDocs` global em relatórios (legado só para master).
+
+**Deploy (03/12 — executado na homologação):**
+
+- ✅ `functions:syncUserAccess` + `firestore:rules` no projeto `pwa-workana`
+- ⏳ `hosting` — pendente para eck360.web.app
+
+```bash
+firebase deploy --only "functions:syncUserAccess,firestore:rules"
+firebase deploy --only hosting
+```
+
+QA browser pós-deploy: `docs/QA-isolamento-browser-03-12-2026.md`
+
+**Conta fake QA (Admin Cliente 0212):** `qa.isolamento.0212@fake.eck.test` / `123@qwe` — validada em browser (4 projetos 0212, bloqueio URL Wacker).
+
+**Teste de regressão (Gabriel):**
+
+1. Login como Admin Cliente *apenas* do cliente 0212.
+2. Lista de projetos → só projetos desse cliente (Network/Firestore sem documentos de Wacker/ECK alheios).
+3. Abrir `/projects/{id-outro-cliente}/edit` → bloqueio (guard) ou permissão negada nas rules.
+4. Formulário público `/assessment?...` → continua respondendo (regras públicas no fluxo do participante).
+
+---
+
+## 7. Documentação técnica interna (referência)
 
 - `docs/Correcoes-aplicadas-nov-2025.md` — detalhamento técnico nov/2025  
 - `docs/QA-EXECUCAO-COMPLETA-03-12-2026.md` — execução QA 03/12  
 - `docs/QA-browser-03-12-2026.md` — matriz resumida browser  
 
----
-
-*Documento gerado em 03/12/2026 — ECK360 / equipe de desenvolvimento.*

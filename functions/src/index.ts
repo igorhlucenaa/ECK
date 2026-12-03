@@ -32,6 +32,7 @@ export {
 };
 
 export { sendBrandedPasswordResetEmail } from './branded-password-reset-email.js';
+export { syncUserAccess } from './user-access-sync.js';
 
 const PdfPrinter = require('pdfmake/js/Printer').default as {
   new (fonts: Record<string, unknown>): {

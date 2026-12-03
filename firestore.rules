@@ -1,23 +1,7 @@
 rules_version = '2';
 
-// ════════════════════════════════════════════════════════════════════
-// BASELINE de Security Rules — Avaliação 360
-//
-// ⚠️ REVISE antes de ativar. Este arquivo NÃO está registrado em
-//    firebase.json (seção "firestore") de propósito, para não sobrescrever
-//    as regras atuais do Console sem intenção.
-//
-// Para ativar:
-//   1) Adicione ao firebase.json:
-//        "firestore": { "rules": "firestore.rules" }
-//   2) Rode:  firebase deploy --only firestore:rules
-//
-// Importante: o app usa o SDK do cliente para ler/gravar diretamente em
-// quase todas as coleções, então o baseline mantém leitura/escrita para
-// usuários AUTENTICADOS. As Cloud Functions usam o Admin SDK e IGNORAM
-// estas regras (têm acesso total) — por isso o safeDelete e os triggers
-// continuam funcionando mesmo com regras restritivas.
-// ════════════════════════════════════════════════════════════════════
+// Isolamento por cliente: userAccess/{uid} é preenchido pela Cloud Function syncUserAccess (login).
+// Participantes em /assessment permanecem sem login — leitura/escrita pública só onde indicado.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -26,31 +10,212 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // ── Log de auditoria de crédito ──────────────────────────────
-    // Pode ser criado (reserva/consumo) e lido, mas NUNCA alterado ou
-    // apagado pelo cliente — preserva a trilha de auditoria.
-    match /creditTransactions/{txId} {
-      allow read, create: if isSignedIn();
-      allow update, delete: if false; // só via Admin SDK (Cloud Functions)
+    function isPublic() {
+      return !isSignedIn();
     }
 
-    // ── Snapshots de relatório publicado ─────────────────────────
-    // Cliente publica/revoga (create/update). Exclusão direta bloqueada
-    // para evitar perda acidental — limpeza acontece via cascata server-side.
+    function accessPath() {
+      return /databases/$(database)/documents/userAccess/$(request.auth.uid);
+    }
+
+    function hasAccessDoc() {
+      return isSignedIn() && exists(accessPath());
+    }
+
+    function access() {
+      return get(accessPath()).data;
+    }
+
+    function isMaster() {
+      return hasAccessDoc() && access().role == 'admin_master';
+    }
+
+    function userClients() {
+      return hasAccessDoc() && access().clients is list ? access().clients : [];
+    }
+
+    function userProjects() {
+      return hasAccessDoc() && access().projectIds is list ? access().projectIds : [];
+    }
+
+    function userDocId() {
+      return hasAccessDoc() ? access().userDocId : null;
+    }
+
+    function clientAllowed(clientId) {
+      return clientId is string && clientId != '' && clientId in userClients();
+    }
+
+    function projectAllowed(projectId) {
+      return projectId is string && projectId != '' && projectId in userProjects();
+    }
+
+    function shareClientWithUser() {
+      return isMaster()
+        || clientAllowed(resource.data.clientId)
+        || clientAllowed(resource.data.client)
+        || (resource.data.clients is list && resource.data.clients.hasAny(userClients()));
+    }
+
+    function incomingClientOk() {
+      return isMaster() || clientAllowed(request.resource.data.clientId);
+    }
+
+    function assessmentClientId(assessmentId) {
+      return get(/databases/$(database)/documents/assessments/$(assessmentId)).data.clientId;
+    }
+
+    function canReadAssessment(assessmentId) {
+      let data = get(/databases/$(database)/documents/assessments/$(assessmentId)).data;
+      return isMaster()
+        || data.isGlobalTemplate == true
+        || clientAllowed(data.clientId)
+        || (data.projectId is string && projectAllowed(data.projectId));
+    }
+
+    match /userAccess/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /creditTransactions/{txId} {
+      allow read, create: if isSignedIn() && (isMaster() || shareClientWithUser());
+      allow update, delete: if false;
+    }
+
     match /releasedReports/{snapId} {
-      allow read, create, update: if isSignedIn();
+      allow read, create, update: if isSignedIn() && (isMaster() || shareClientWithUser());
       allow delete: if false;
     }
 
-    // ── Participantes ────────────────────────────────────────────
-    // Campo `blocked` em participants/{id} impede resposta à avaliação.
-    // Endurecer regras de escrita em results quando migrar submit para Functions.
+    match /clients/{clientId} {
+      allow read: if isPublic() || isMaster() || clientAllowed(clientId);
+      allow write: if isMaster() || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(clientId));
+    }
 
-    // ── Demais coleções ──────────────────────────────────────────
-    // Mantém o comportamento atual do app: acesso para autenticados.
-    // (Endureça por coleção/role conforme migrar os fluxos para Functions.)
+    match /projects/{projectId} {
+      allow read: if isPublic()
+        || isMaster()
+        || clientAllowed(resource.data.clientId)
+        || projectAllowed(projectId);
+      allow create: if isSignedIn() && incomingClientOk();
+      allow update, delete: if isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
+    }
+
+    match /participants/{participantId} {
+      allow read: if isPublic()
+        || isMaster()
+        || clientAllowed(resource.data.clientId)
+        || projectAllowed(resource.data.projectId);
+      allow create: if isSignedIn() && incomingClientOk();
+      allow update, delete: if isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
+    }
+
+    match /assessments/{assessmentId} {
+      allow read: if isPublic()
+        || isMaster()
+        || resource.data.isGlobalTemplate == true
+        || clientAllowed(resource.data.clientId)
+        || (resource.data.projectId is string && projectAllowed(resource.data.projectId));
+      allow create: if isSignedIn() && (isMaster() || incomingClientOk());
+      allow update, delete: if isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
+
+      match /results/{participantId} {
+        allow read, write: if isPublic() || canReadAssessment(assessmentId);
+      }
+    }
+
+    match /assessmentLinks/{linkId} {
+      allow read: if isPublic()
+        || isMaster()
+        || clientAllowed(resource.data.clientId)
+        || projectAllowed(resource.data.projectId);
+      allow write: if isPublic()
+        || isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
+    }
+
+    match /reports/{reportId} {
+      allow read: if isSignedIn() && (isMaster() || clientAllowed(resource.data.clientId));
+      allow create: if isSignedIn() && incomingClientOk();
+      allow update, delete: if isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
+    }
+
+    match /mailTemplates/{templateId} {
+      allow read: if isSignedIn() && (
+        isMaster()
+        || !('clientId' in resource.data)
+        || resource.data.clientId == null
+        || resource.data.clientId == ''
+        || clientAllowed(resource.data.clientId)
+      );
+      allow write: if isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && (
+          !('clientId' in request.resource.data)
+          || clientAllowed(request.resource.data.clientId)
+        ));
+    }
+
+    match /competencyGroups/{groupId} {
+      allow read: if isSignedIn() && (isMaster() || clientAllowed(resource.data.clientId));
+      allow create: if isSignedIn() && (isMaster() || incomingClientOk());
+      allow update, delete: if isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
+    }
+
+    match /userGroups/{groupId} {
+      allow read: if isSignedIn() && (
+        isMaster()
+        || (userDocId() != null && userDocId() in resource.data.userIds)
+        || clientAllowed(resource.data.clientId)
+      );
+      allow write: if isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (
+        isMaster()
+        || resource.data.email == request.auth.token.email
+        || shareClientWithUser()
+      );
+      allow create, update: if isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && shareClientWithUser());
+      allow delete: if isMaster();
+    }
+
+    match /reminderSettings/{docId} {
+      allow read, write: if isSignedIn() && (isMaster() || shareClientWithUser());
+    }
+
+    match /creditOrders/{orderId} {
+      allow read: if isSignedIn() && (isMaster() || clientAllowed(resource.data.clientId));
+      allow create: if isSignedIn() && (isMaster() || incomingClientOk());
+      allow update, delete: if isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
+    }
+
+    match /reportTemplates/{templateId} {
+      allow read: if isSignedIn() && (isMaster() || clientAllowed(resource.data.clientId));
+      allow create: if isSignedIn() && (isMaster() || incomingClientOk());
+      allow update, delete: if isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
+    }
+
+    match /competencies/{competencyId} {
+      allow read: if isSignedIn() && (isMaster() || clientAllowed(resource.data.clientId));
+      allow create: if isSignedIn() && (isMaster() || incomingClientOk());
+      allow update, delete: if isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
+    }
+
+    // Coleções não mapeadas: autenticados só master; anônimos mantêm fluxo legado do /assessment
     match /{document=**} {
-      allow read, write: if isSignedIn();
+      allow read, write: if isPublic() || isMaster();
     }
   }
 }

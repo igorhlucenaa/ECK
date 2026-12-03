@@ -52,6 +52,7 @@ export class AppComponent implements OnInit {
 
       if (user) {
         try {
+          await this.authService.syncUserAccessAfterAuth();
           await this.authService.applyUserTheme();
           const role = await this.authService.getCurrentUserRole();
 

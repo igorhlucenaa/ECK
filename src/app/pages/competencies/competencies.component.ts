@@ -2,7 +2,20 @@ import { Component, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators, FormControl } from '@angular/forms';
 import { MaterialModule } from '../../material.module';
-import { Firestore, collection, getDocs, getDoc, addDoc, updateDoc, deleteDoc, doc, query, where } from '@angular/fire/firestore';
+import {
+  Firestore,
+  collection,
+  getDocs,
+  getDoc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  query,
+  where,
+  QueryDocumentSnapshot,
+  DocumentData,
+} from '@angular/fire/firestore';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthService } from '../../services/apps/authentication/auth.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -315,7 +328,23 @@ export class CompetenciesComponent implements OnInit, OnDestroy {
 
   async loadAssessments(): Promise<void> {
     try {
-      const assessmentsSnap = await getDocs(collection(this.firestore, 'assessments'));
+      const assessmentsCollection = collection(this.firestore, 'assessments');
+      let assessmentsSnap;
+      if (this.userRole === 'admin_master') {
+        assessmentsSnap = await getDocs(assessmentsCollection);
+      } else if (this.userRole === 'admin_client' && this.userClientIds.length > 0) {
+        const merged = new Map<string, QueryDocumentSnapshot<DocumentData>>();
+        for (let i = 0; i < this.userClientIds.length; i += 10) {
+          const chunk = this.userClientIds.slice(i, i + 10);
+          const part = await getDocs(
+            query(assessmentsCollection, where('clientId', 'in', chunk))
+          );
+          part.docs.forEach((d) => merged.set(d.id, d));
+        }
+        assessmentsSnap = { docs: [...merged.values()] };
+      } else {
+        assessmentsSnap = { docs: [] };
+      }
       this.assessments = assessmentsSnap.docs.map(doc => ({
         id: doc.id,
         name: doc.data()['name'] || doc.id

@@ -273,9 +273,33 @@ export class ProjectsListComponent implements OnInit {
   private async loadProjects(): Promise<void> {
     try {
       const projectsCollection = collection(this.firestore, 'projects');
-      const projectsQuery = query(projectsCollection);
+      let snapshot;
 
-      const snapshot = await getDocs(projectsQuery);
+      if (this.isAdminMaster) {
+        snapshot = await getDocs(projectsCollection);
+      } else if (this.isViewer && this.viewerProjectIds.size > 0) {
+        const ids = [...this.viewerProjectIds];
+        const chunks: string[][] = [];
+        for (let i = 0; i < ids.length; i += 30) {
+          chunks.push(ids.slice(i, i + 30));
+        }
+        const partials = await Promise.all(
+          chunks.map((chunk) =>
+            getDocs(query(projectsCollection, where('__name__', 'in', chunk)))
+          )
+        );
+        const merged = new Map<string, (typeof partials)[0]['docs'][number]>();
+        partials.forEach((s) => s.docs.forEach((d) => merged.set(d.id, d)));
+        snapshot = { docs: [...merged.values()] } as typeof partials[0];
+      } else if (this.userClientIds.length > 0) {
+        snapshot = await getDocs(
+          query(projectsCollection, where('clientId', 'in', this.userClientIds))
+        );
+      } else {
+        this.allProjects = [];
+        this.dataSource.data = [];
+        return;
+      }
       const projects = await Promise.all(
         snapshot.docs.map(async (projectDoc) => {
           const data = projectDoc.data();

@@ -16,6 +16,15 @@ export class UserAdminService {
   }
 
   /** E-mail de reset com layout ECK (Cloud Function). */
+  /** Atualiza userAccess/{uid} no Firestore (regras multi-tenant). */
+  async syncUserAccess(): Promise<void> {
+    const callable = httpsCallable<Record<string, never>, { ok: boolean }>(
+      this.functions,
+      'syncUserAccess'
+    );
+    await callable({});
+  }
+
   async sendBrandedPasswordResetEmail(
     email: string,
     continueUrl?: string

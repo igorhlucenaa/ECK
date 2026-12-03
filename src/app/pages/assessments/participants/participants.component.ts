@@ -627,6 +627,10 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
         this.projects = []; this.filteredProjects = []; return;
       } else if (this.userRole === 'admin_client' && this.userClientIds.length > 0) {
         snapshot = await getDocs(query(projectsCollection, where('clientId', 'in', this.userClientIds)));
+      } else if (this.userRole === 'admin_client') {
+        this.projects = [];
+        this.filteredProjects = [];
+        return;
       } else {
         snapshot = await getDocs(projectsCollection);
       }
@@ -662,6 +666,9 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
         this.dataSource.data = []; return;
       } else if (this.userRole === 'admin_client' && this.userClientIds.length > 0) {
         participantsSnapshot = await getDocs(query(participantsCollection, where('clientId', 'in', this.userClientIds)));
+      } else if (this.userRole === 'admin_client') {
+        this.dataSource.data = [];
+        return;
       } else {
         participantsSnapshot = await getDocs(participantsCollection);
       }

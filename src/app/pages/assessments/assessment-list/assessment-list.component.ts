@@ -234,9 +234,14 @@ export class AssessmentListComponent implements OnInit {
           query(assessmentsCollection, where('isGlobalTemplate', '==', true))
         );
         pushDocs(globalSnap.docs);
-      } else {
+      } else if (this.userRole === 'admin_master') {
         const snapshot = await getDocs(assessmentsCollection);
         pushDocs(snapshot.docs);
+      } else {
+        const globalSnap = await getDocs(
+          query(assessmentsCollection, where('isGlobalTemplate', '==', true))
+        );
+        pushDocs(globalSnap.docs);
       }
 
       const assessments: Assessment[] = await Promise.all(
@@ -335,7 +340,17 @@ export class AssessmentListComponent implements OnInit {
   async loadProjects(): Promise<void> {
     try {
       const projectsCollection = collection(this.firestore, 'projects');
-      const snapshot = await getDocs(projectsCollection);
+      let snapshot;
+      if (this.userRole === 'admin_client' && this.userClientIds.length > 0) {
+        snapshot = await getDocs(
+          query(projectsCollection, where('clientId', 'in', this.userClientIds))
+        );
+      } else if (this.userRole === 'admin_master') {
+        snapshot = await getDocs(projectsCollection);
+      } else {
+        this.projects = [];
+        return;
+      }
       this.projects = snapshot.docs.map((doc) => ({
         id: doc.id,
         name: doc.data()['name'] || 'Sem Nome',

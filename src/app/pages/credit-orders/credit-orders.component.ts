@@ -182,16 +182,17 @@ export class CreditOrdersComponent implements OnInit {
       }
 
       const ordersCollection = collection(this.firestore, 'creditOrders');
-      let queryConstraint = query(ordersCollection);
+      let ordersSnapshot;
 
       if (this.userRole === 'admin_client' && userClientIds.length > 0) {
-        queryConstraint = query(
-          ordersCollection,
-          where('clientId', 'in', userClientIds)
+        ordersSnapshot = await getDocs(
+          query(ordersCollection, where('clientId', 'in', userClientIds))
         );
+      } else if (this.userRole === 'admin_master') {
+        ordersSnapshot = await getDocs(query(ordersCollection));
+      } else {
+        ordersSnapshot = { docs: [] };
       }
-
-      const ordersSnapshot = await getDocs(queryConstraint);
 
       const clientsMap: Record<string, string> = this.clientsList.reduce(
         (acc: any, client) => {

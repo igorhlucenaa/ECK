@@ -9,6 +9,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   query,
   updateDoc,
@@ -264,13 +265,43 @@ export class UsersComponent implements OnInit, AfterViewInit {
       }
 
       const clientsCollection = collection(this.firestore, 'clients');
-      const clientsSnapshot = await getDocs(clientsCollection);
-
       const projectsCollection = collection(this.firestore, 'projects');
-      const projectsSnapshot = await getDocs(projectsCollection);
-
       const groupsCollection = collection(this.firestore, 'userGroups');
-      const groupsSnapshot = await getDocs(groupsCollection);
+
+      let clientsSnapshot: { docs: QueryDocumentSnapshot<DocumentData>[] };
+      let projectsSnapshot: { docs: QueryDocumentSnapshot<DocumentData>[] };
+      let groupsSnapshot: { docs: QueryDocumentSnapshot<DocumentData>[] };
+
+      if (this.userRole === 'admin_client' && userClientIds.length > 0) {
+        const clientDocs = await Promise.all(
+          userClientIds.map((id) => getDoc(doc(this.firestore, 'clients', id)))
+        );
+        clientsSnapshot = {
+          docs: clientDocs
+            .filter((s) => s.exists())
+            .map(
+              (s) =>
+                ({
+                  id: s.id,
+                  data: () => s.data()!,
+                }) as QueryDocumentSnapshot<DocumentData>
+            ),
+        };
+        projectsSnapshot = await getDocs(
+          query(projectsCollection, where('clientId', 'in', userClientIds))
+        );
+        groupsSnapshot = await getDocs(
+          query(groupsCollection, where('clientId', 'in', userClientIds))
+        );
+      } else if (this.userRole === 'admin_master') {
+        clientsSnapshot = await getDocs(clientsCollection);
+        projectsSnapshot = await getDocs(projectsCollection);
+        groupsSnapshot = await getDocs(groupsCollection);
+      } else {
+        clientsSnapshot = { docs: [] };
+        projectsSnapshot = { docs: [] };
+        groupsSnapshot = { docs: [] };
+      }
       // Mapear clientes (nome ou fallback ao id quando o doc existir sem companyName)
       const clientsMap = clientsSnapshot.docs.reduce((acc, doc) => {
         const d = doc.data();

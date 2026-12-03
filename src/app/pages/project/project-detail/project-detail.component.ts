@@ -273,7 +273,12 @@ export class ProjectDetailComponent implements OnInit {
     };
 
     try {
-      const snapshot = await getDocs(collection(this.firestore, 'mailTemplates'));
+      const snapshot = await getDocs(
+        query(
+          collection(this.firestore, 'mailTemplates'),
+          where('projectId', '==', projectId)
+        )
+      );
       const byProject = snapshot.docs
         .map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }))
         .filter(({ data }) => String(data['projectId'] || '') === projectId)
@@ -430,6 +435,20 @@ export class ProjectDetailComponent implements OnInit {
 
       if (projectSnapshot.exists()) {
         const projectData = projectSnapshot.data();
+
+        if (this.currentUserRole === 'admin_client') {
+          const allowedIds = await this.authService.getCurrentUserClientIds();
+          const projectClientId = String(projectData['clientId'] || '');
+          if (!projectClientId || !allowedIds.includes(projectClientId)) {
+            this.snackBar.open(
+              this.translate.instant('Você não tem permissão para acessar este projeto.'),
+              this.translate.instant('Fechar'),
+              { duration: 4000 }
+            );
+            this.router.navigate(['/projects']);
+            return;
+          }
+        }
 
         // Converter deadline para um objeto Date, se necessário
         if (projectData['deadline'] && projectData['deadline'].seconds) {

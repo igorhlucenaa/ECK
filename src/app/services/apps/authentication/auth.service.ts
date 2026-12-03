@@ -74,6 +74,8 @@ export class AuthService {
           }
         }
 
+        await this.syncUserAccessAfterAuth();
+
         // Obter o papel do usuário após login
         const userRole = await this.getCurrentUserRole();
 
@@ -108,6 +110,7 @@ export class AuthService {
       await this.auth.setPersistence(persistence).then(async () => {
         this._roleCache = undefined;
         await signInWithEmailAndPassword(this.auth, email, password);
+        await this.syncUserAccessAfterAuth();
 
         const userRole = await this.getCurrentUserRole();
         if (userRole === 'admin_master') {
@@ -399,6 +402,15 @@ export class AuthService {
       return [...ids];
     } catch {
       return [];
+    }
+  }
+
+  /** Sincroniza userAccess para as Security Rules (não bloqueia sessão se falhar). */
+  async syncUserAccessAfterAuth(): Promise<void> {
+    try {
+      await this.userAdminService.syncUserAccess();
+    } catch (error) {
+      console.warn('syncUserAccess indisponível ou falhou:', error);
     }
   }
 
