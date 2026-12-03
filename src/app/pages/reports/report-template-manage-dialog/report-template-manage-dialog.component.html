@@ -6,7 +6,22 @@
 <mat-dialog-content class="rtm-dialog">
   <p class="rtm-dialog__hint">{{ 'reportTemplates.manage.hint' | translate }}</p>
 
-  <section class="rtm-dialog__section">
+  <mat-button-toggle-group
+    class="rtm-dialog__modes"
+    [value]="dialogMode"
+    (change)="setDialogMode($event.value)"
+    [attr.aria-label]="'reportTemplates.manage.modeAria' | translate">
+    <mat-button-toggle value="create">
+      <mat-icon class="rtm-dialog__mode-icon">add_circle_outline</mat-icon>
+      {{ 'reportTemplates.manage.modeCreate' | translate }}
+    </mat-button-toggle>
+    <mat-button-toggle value="manage">
+      <mat-icon class="rtm-dialog__mode-icon">folder_open</mat-icon>
+      {{ 'reportTemplates.manage.modeManage' | translate }}
+    </mat-button-toggle>
+  </mat-button-toggle-group>
+
+  <section class="rtm-dialog__section" *ngIf="dialogMode === 'create'">
     <h3 class="rtm-dialog__section-title">{{ 'reportTemplates.manage.createTitle' | translate }}</h3>
     <p class="rtm-dialog__section-desc">{{ 'reportTemplates.manage.createDesc' | translate }}</p>
     <mat-form-field appearance="outline" class="rtm-dialog__field">
@@ -25,11 +40,10 @@
       <mat-icon>add_circle</mat-icon>
       {{ 'reportTemplates.manage.createButton' | translate }}
     </button>
+    <p class="rtm-dialog__ok" *ngIf="duplicateOkMessage && dialogMode === 'create'">{{ duplicateOkMessage }}</p>
   </section>
 
-  <mat-divider></mat-divider>
-
-  <section class="rtm-dialog__section">
+  <section class="rtm-dialog__section" *ngIf="dialogMode === 'manage'">
     <h3 class="rtm-dialog__section-title">{{ 'reportTemplates.manage.existingTitle' | translate }}</h3>
     <p class="rtm-dialog__section-desc" *ngIf="data.showTemplatesFromOtherClients">
       {{ 'reportTemplates.manage.adminCrossClientHint' | translate }}
@@ -46,71 +60,87 @@
       </mat-select>
     </mat-form-field>
 
-    <p class="rtm-dialog__ok" *ngIf="duplicateOkMessage">{{ duplicateOkMessage }}</p>
+    <p class="rtm-dialog__ok" *ngIf="duplicateOkMessage && dialogMode === 'manage'">{{ duplicateOkMessage }}</p>
 
-    <div class="rtm-dialog__dup" *ngIf="selectedId.value">
-      <h4 class="rtm-dialog__dup-title">{{ 'reportTemplates.manage.duplicateTitle' | translate }}</h4>
-      <p class="rtm-dialog__section-desc">{{ 'reportTemplates.manage.duplicateDesc' | translate }}</p>
-      <mat-form-field appearance="outline" class="rtm-dialog__field">
-        <mat-label>{{ 'reportTemplates.manage.newNameLabel' | translate }}</mat-label>
-        <input
-          matInput
-          [formControl]="nomeDuplicata"
-          [placeholder]="'reportTemplates.manage.newNamePlaceholder' | translate"
-          autocomplete="off">
-        <mat-hint *ngIf="suggestedDuplicateName">
-          {{ 'reportTemplates.manage.suggestionLabel' | translate }}
-          <button type="button" class="rtm-dialog__suggest-link" (click)="usarSugestaoDuplicata()">
-            {{ suggestedDuplicateName }}
+    <ng-container *ngIf="selectedId.value">
+      <div class="rtm-dialog__rename">
+        <h4 class="rtm-dialog__dup-title">{{ 'reportTemplates.manage.renameTitle' | translate }}</h4>
+        <p class="rtm-dialog__section-desc">{{ 'reportTemplates.manage.renameDesc' | translate }}</p>
+        <mat-form-field appearance="outline" class="rtm-dialog__field">
+          <mat-label>{{ 'reportTemplates.manage.renameLabel' | translate }}</mat-label>
+          <input
+            matInput
+            [formControl]="nomeRenomear"
+            [placeholder]="'reportTemplates.manage.renamePlaceholder' | translate"
+            autocomplete="off">
+        </mat-form-field>
+        <button
+          mat-stroked-button
+          type="button"
+          (click)="salvarNomeTemplate()"
+          [disabled]="!nomeRenomear.value?.trim() || busy">
+          <mat-icon>drive_file_rename_outline</mat-icon>
+          {{ 'reportTemplates.manage.saveNameButton' | translate }}
+        </button>
+      </div>
+
+      <mat-accordion class="rtm-dialog__accordion">
+        <mat-expansion-panel
+          class="rtm-dialog__dup-panel"
+          [expanded]="duplicatePanelExpanded"
+          (opened)="duplicatePanelExpanded = true"
+          (closed)="duplicatePanelExpanded = false">
+          <mat-expansion-panel-header>
+            <mat-panel-title>
+              <mat-icon class="rtm-dialog__dup-panel-icon">content_copy</mat-icon>
+              {{ 'reportTemplates.manage.duplicateTitle' | translate }}
+            </mat-panel-title>
+            <mat-panel-description>
+              {{ 'reportTemplates.manage.duplicatePanelHint' | translate }}
+            </mat-panel-description>
+          </mat-expansion-panel-header>
+          <p class="rtm-dialog__section-desc">{{ 'reportTemplates.manage.duplicateDesc' | translate }}</p>
+          <mat-form-field appearance="outline" class="rtm-dialog__field">
+            <mat-label>{{ 'reportTemplates.manage.newNameLabel' | translate }}</mat-label>
+            <input
+              matInput
+              [formControl]="nomeDuplicata"
+              [placeholder]="'reportTemplates.manage.newNamePlaceholder' | translate"
+              autocomplete="off">
+            <mat-hint *ngIf="suggestedDuplicateName">
+              {{ 'reportTemplates.manage.suggestionLabel' | translate }}
+              <button type="button" class="rtm-dialog__suggest-link" (click)="usarSugestaoDuplicata()">
+                {{ suggestedDuplicateName }}
+              </button>
+            </mat-hint>
+          </mat-form-field>
+          <button
+            mat-flat-button
+            class="btn-pc-template"
+            type="button"
+            (click)="duplicarTemplate()"
+            [disabled]="!nomeDuplicata.value?.trim() || busy">
+            <mat-icon>content_copy</mat-icon>
+            {{ 'reportTemplates.manage.duplicateButton' | translate }}
           </button>
-        </mat-hint>
-      </mat-form-field>
-      <button
-        mat-flat-button
-        class="btn-pc-template"
-        type="button"
-        (click)="duplicarTemplate()"
-        [disabled]="!nomeDuplicata.value?.trim() || busy">
-        <mat-icon>content_copy</mat-icon>
-        {{ 'reportTemplates.manage.duplicateButton' | translate }}
-      </button>
-    </div>
+        </mat-expansion-panel>
+      </mat-accordion>
 
-    <div class="rtm-dialog__rename" *ngIf="selectedId.value">
-      <h4 class="rtm-dialog__dup-title">{{ 'reportTemplates.manage.renameTitle' | translate }}</h4>
-      <p class="rtm-dialog__section-desc">{{ 'reportTemplates.manage.renameDesc' | translate }}</p>
-      <mat-form-field appearance="outline" class="rtm-dialog__field">
-        <mat-label>{{ 'reportTemplates.manage.renameLabel' | translate }}</mat-label>
-        <input
-          matInput
-          [formControl]="nomeRenomear"
-          [placeholder]="'reportTemplates.manage.renamePlaceholder' | translate"
-          autocomplete="off">
-      </mat-form-field>
-      <button
-        mat-stroked-button
-        type="button"
-        (click)="salvarNomeTemplate()"
-        [disabled]="!nomeRenomear.value?.trim() || busy">
-        <mat-icon>drive_file_rename_outline</mat-icon>
-        {{ 'reportTemplates.manage.saveNameButton' | translate }}
-      </button>
-    </div>
-
-    <div class="rtm-dialog__actions" *ngIf="selectedId.value">
-      <button mat-stroked-button type="button" (click)="usarNoEditor()" [disabled]="busy">
-        <mat-icon>check</mat-icon>
-        {{ 'reportTemplates.manage.selectInEditor' | translate }}
-      </button>
-      <button mat-flat-button class="btn-pc-template" type="button" (click)="atualizarTemplate()" [disabled]="busy">
-        <mat-icon>sync</mat-icon>
-        {{ 'reportTemplates.manage.overwriteWithEditor' | translate }}
-      </button>
-      <button mat-stroked-button class="btn-pc-danger" type="button" (click)="excluirTemplate()" [disabled]="busy">
-        <mat-icon>delete_outline</mat-icon>
-        {{ 'reportTemplates.manage.delete' | translate }}
-      </button>
-    </div>
+      <div class="rtm-dialog__actions">
+        <button mat-stroked-button type="button" (click)="usarNoEditor()" [disabled]="busy">
+          <mat-icon>check</mat-icon>
+          {{ 'reportTemplates.manage.selectInEditor' | translate }}
+        </button>
+        <button mat-flat-button class="btn-pc-template" type="button" (click)="atualizarTemplate()" [disabled]="busy">
+          <mat-icon>sync</mat-icon>
+          {{ 'reportTemplates.manage.overwriteWithEditor' | translate }}
+        </button>
+        <button mat-stroked-button class="btn-pc-danger" type="button" (click)="excluirTemplate()" [disabled]="busy">
+          <mat-icon>delete_outline</mat-icon>
+          {{ 'reportTemplates.manage.delete' | translate }}
+        </button>
+      </div>
+    </ng-container>
 
     <p class="rtm-dialog__empty" *ngIf="data.templates.length === 0">
       {{ 'reportTemplates.manage.emptyList' | translate }}

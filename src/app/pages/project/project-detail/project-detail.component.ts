@@ -242,15 +242,19 @@ export class ProjectDetailComponent implements OnInit {
     try {
       const includeAllClients = this.currentUserRole === 'admin_master';
       const clientNames =
-        includeAllClients && this.clients.length > 0
-          ? new Map(this.clients.map((c) => [c.id, c.name]))
-          : undefined;
+        this.clients.length > 0 ? new Map(this.clients.map((c) => [c.id, c.name])) : undefined;
       let list = await fetchReportTemplatesForClientScope(this.firestore, clientId, {
         includeAllClients,
         clientNames,
       });
       const linkedId = this.form.get('reportTemplateId')?.value as string | undefined;
-      list = await ensureReportTemplateInList(this.firestore, list, linkedId, clientId);
+      list = await ensureReportTemplateInList(
+        this.firestore,
+        list,
+        linkedId,
+        clientId,
+        clientNames
+      );
       this.reportTemplates = list;
     } catch (error) {
       console.error('Erro ao carregar templates de relatório:', error);

@@ -76,6 +76,8 @@ import {
   ensureReportTemplateInList,
   fetchReportTemplatesForClientScope,
   formatReportTemplateOptionLabel,
+  reportTemplateDisplayName,
+  stripReportTemplateOptionSuffix,
 } from '../../utils/report-templates.util';
 import { query, where } from '@angular/fire/firestore';
 import { JohariWindowChartComponent, JohariWindowData } from './charts/johari-window-chart/johari-window-chart.component';
@@ -844,12 +846,51 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   get nomeTemplateSelecionado(): string {
-    return this.savedTemplates.find(t => t.id === this.selectedTemplateId.value)?.name || this.selectedTemplateId.value || '';
+    return this.templatePlainNameById(this.selectedTemplateId.value as string);
   }
 
   get nomeTemplateAplicado(): string {
     if (!this.appliedTemplateId) return '';
-    return this.savedTemplates.find(t => t.id === this.appliedTemplateId)?.name || this.appliedTemplateId;
+    return this.templatePlainNameById(this.appliedTemplateId);
+  }
+
+  private buildClientNamesMap(): Map<string, string> {
+    return new Map(this.clients.map((c) => [c.id, c.name]));
+  }
+
+  /** Nomes resolvidos na aplicação (evita exibir ID do Firestore antes da lista atualizar). */
+  private templateDisplayNameById = new Map<string, string>();
+
+  private upsertSavedTemplateOption(id: string, plainNome: string): void {
+    const nome = (plainNome || '').trim() || 'Sem nome';
+    this.templateDisplayNameById.set(id, nome);
+    const filtered = this.savedTemplates.filter((t) => t.id !== id);
+    this.savedTemplates = [...filtered, { id, name: nome }].sort((a, b) =>
+      a.name.localeCompare(b.name, 'pt-BR')
+    );
+  }
+
+  private templatePlainNameById(templateId: string | null | undefined): string {
+    if (!templateId) return '';
+    const row = this.savedTemplates.find((t) => t.id === templateId);
+    if (row?.name) {
+      return stripReportTemplateOptionSuffix(row.name);
+    }
+    const cached = this.templateDisplayNameById.get(templateId);
+    if (cached) {
+      return cached;
+    }
+    if (this.lockedProjectTemplateId === templateId && this.lockedProjectTemplateName) {
+      return this.lockedProjectTemplateName;
+    }
+    const nomeControl = (this.nomeTemplateControl.value || '').trim();
+    if (
+      nomeControl &&
+      (templateId === this.appliedTemplateId || templateId === this.selectedTemplateId.value)
+    ) {
+      return nomeControl;
+    }
+    return '';
   }
 
   async onBuilderSaveRequested(): Promise<void> {
@@ -5985,6 +6026,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     };
     try {
       const newRef = await addDoc(collection(this.firestore, 'reportTemplates'), templateData);
+      this.upsertSavedTemplateOption(newRef.id, nome);
       this.snackBar.open(this.t('Template salvo com sucesso!'), this.t('Fechar'), { duration: 3000 });
       this.nomeTemplateControl.reset();
       await this.carregarTemplatesSalvos();
@@ -6005,17 +6047,23 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       return [];
     }
     const includeAllClients = options?.includeAllClients === true;
-    const clientNames =
-      includeAllClients && this.clients.length > 0
-        ? new Map(this.clients.map((c) => [c.id, c.name]))
-        : undefined;
+    const clientNames = this.clients.length > 0 ? this.buildClientNamesMap() : undefined;
     let items = await fetchReportTemplatesForClientScope(this.firestore, clientId, {
       includeAllClients,
       clientNames,
     });
     const linkedId =
-      (this.selectedTemplateId.value as string) || this.appliedTemplateId || undefined;
-    items = await ensureReportTemplateInList(this.firestore, items, linkedId, clientId);
+      (this.selectedTemplateId.value as string) ||
+      this.appliedTemplateId ||
+      this.lockedProjectTemplateId ||
+      undefined;
+    items = await ensureReportTemplateInList(
+      this.firestore,
+      items,
+      linkedId,
+      clientId,
+      clientNames
+    );
     const labels = {
       global: this.t('reportTemplates.scope.global'),
       otherClientPrefix: this.t('reportTemplates.scope.otherClient'),
@@ -6061,6 +6109,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
         duplicadoDe: sourceId,
       };
       const newRef = await addDoc(collection(this.firestore, 'reportTemplates'), templateData);
+      this.upsertSavedTemplateOption(newRef.id, nomeTrim);
       this.snackBar.open(this.t('Template duplicado com sucesso!'), this.t('Fechar'), { duration: 3000 });
       await this.carregarTemplatesSalvos();
       return newRef.id;
@@ -6082,6 +6131,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
         nome: nomeTrim,
         atualizadoEm: new Date(),
       });
+      this.upsertSavedTemplateOption(id, nomeTrim);
       this.snackBar.open(this.t('Template atualizado com sucesso!'), this.t('Fechar'), { duration: 3000 });
       await this.carregarTemplatesSalvos();
       return true;
@@ -6159,6 +6209,37 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
+  /** Montar relatório com dados exige competências; modelo de layout pode ir direto à biblioteca. */
+  get montarWorkflowTabDisabled(): boolean {
+    return (
+      !this.clientTemplateLibraryMode &&
+      this.competencias.length === 0 &&
+      !this.filterClientControl.value
+    );
+  }
+
+  get montarTabShowsLibraryShortcut(): boolean {
+    return (
+      !this.clientTemplateLibraryMode &&
+      this.competencias.length === 0 &&
+      !!this.filterClientControl.value &&
+      this.currentUserRole !== 'viewer' &&
+      !this.isIndividualMode
+    );
+  }
+
+  async onWorkflowMontarTabClick(): Promise<void> {
+    if (this.clientTemplateLibraryMode || this.competencias.length > 0) {
+      this.goToTab(1);
+      return;
+    }
+    if (this.filterClientControl.value && this.currentUserRole !== 'viewer' && !this.isIndividualMode) {
+      await this.enterClientTemplateLibrary();
+      return;
+    }
+    this.snackBar.open(this.t('Configure as competências primeiro'), this.t('Fechar'), { duration: 3500 });
+  }
+
   async enterClientTemplateLibrary(): Promise<void> {
     const clientId = this.getReportClientId();
     if (!clientId) {
@@ -6234,6 +6315,12 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     });
 
     const result = await firstValueFrom(ref.afterClosed());
+    if (
+      result?.selectedTemplateId &&
+      (this.clientTemplateLibraryMode || !this.projectTemplateLocked)
+    ) {
+      this.selectedTemplateId.setValue(result.selectedTemplateId, { emitEvent: false });
+    }
     if (result?.refresh) {
       await this.carregarTemplatesSalvos();
     }
@@ -6241,9 +6328,10 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       result?.selectedTemplateId &&
       (this.clientTemplateLibraryMode || !this.projectTemplateLocked)
     ) {
-      this.selectedTemplateId.setValue(result.selectedTemplateId, { emitEvent: true });
       if (this.clientTemplateLibraryMode) {
         await this.aplicarTemplateSelecionado();
+      } else {
+        this.selectedTemplateId.setValue(result.selectedTemplateId, { emitEvent: true });
       }
     }
     this.cdr.markForCheck();
@@ -6294,6 +6382,8 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
         return false;
       }
       const templateData = templateSnap.data();
+      const resolvedNome = reportTemplateDisplayName(templateData as Record<string, unknown>);
+      this.upsertSavedTemplateOption(this.selectedTemplateId.value as string, resolvedNome);
       const secoesRaw = templateData['configuracao'] || [];
       if (!Array.isArray(secoesRaw) || secoesRaw.length === 0) {
         this.snackBar.open(
@@ -8072,21 +8162,17 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private async resolveReportTemplateName(templateId: string): Promise<string> {
-    const cached = this.savedTemplates.find(t => t.id === templateId);
-    if (cached?.name) {
-      return cached.name;
-    }
-
     try {
       const templateDoc = await getDoc(doc(this.firestore, 'reportTemplates', templateId));
       if (templateDoc.exists()) {
-        return templateDoc.data()['name'] || templateDoc.data()['nome'] || 'Template sem nome';
+        return reportTemplateDisplayName(templateDoc.data() as Record<string, unknown>);
       }
     } catch (e) {
       console.error('[Relatório] Erro ao resolver nome do template:', e);
     }
 
-    return 'Template do projeto';
+    const plain = this.templatePlainNameById(templateId);
+    return plain && plain !== templateId ? plain : 'Template do projeto';
   }
 
   private lockProjectTemplate(templateId: string, templateName: string): void {

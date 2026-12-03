@@ -6,6 +6,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../../material.module';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dialog.service';
+import { stripReportTemplateOptionSuffix } from '../../../utils/report-templates.util';
 
 export interface ReportTemplateManageDialogData {
   templates: { id: string; name: string }[];
@@ -27,9 +28,7 @@ export interface ReportTemplateManageDialogResult {
   selectedTemplateId?: string;
 }
 
-function stripTemplateOptionSuffix(label: string): string {
-  return label.replace(/\s*\([^)]*\)\s*$/, '').trim() || label;
-}
+export type ReportTemplateManageDialogMode = 'create' | 'manage';
 
 @Component({
   selector: 'app-report-template-manage-dialog',
@@ -43,6 +42,9 @@ export class ReportTemplateManageDialogComponent implements OnInit, OnDestroy {
   nomeDuplicata = new FormControl('');
   nomeRenomear = new FormControl('');
   selectedId = new FormControl('');
+  /** Uma intenção por vez: criar do editor ou gerenciar/duplicar existentes. */
+  dialogMode: ReportTemplateManageDialogMode = 'manage';
+  duplicatePanelExpanded = false;
   busy = false;
   duplicateOkMessage = '';
   private destroy$ = new Subject<void>();
@@ -77,8 +79,13 @@ export class ReportTemplateManageDialogComponent implements OnInit, OnDestroy {
         return;
       }
       const label = this.data.templates.find((t) => t.id === id)?.name ?? '';
-      const base = stripTemplateOptionSuffix(label);
+      const base = stripReportTemplateOptionSuffix(label);
       this.duplicateBaseName = base;
+      const fromOtherClient = /\((client|cliente):/i.test(label);
+      this.duplicatePanelExpanded = fromOtherClient;
+      if (fromOtherClient) {
+        this.dialogMode = 'manage';
+      }
       if (id !== this.lastSelectedId) {
         this.nomeDuplicata.reset('');
         this.nomeRenomear.setValue(base);
@@ -103,6 +110,17 @@ export class ReportTemplateManageDialogComponent implements OnInit, OnDestroy {
     }
   }
 
+  setDialogMode(mode: ReportTemplateManageDialogMode | null | undefined): void {
+    if (mode !== 'create' && mode !== 'manage') {
+      return;
+    }
+    this.dialogMode = mode;
+    this.duplicateOkMessage = '';
+    if (mode === 'create') {
+      this.duplicatePanelExpanded = false;
+    }
+  }
+
   async criarTemplate(): Promise<void> {
     const nome = (this.nomeNovoTemplate.value || '').trim();
     if (!nome || this.busy) return;
@@ -115,6 +133,8 @@ export class ReportTemplateManageDialogComponent implements OnInit, OnDestroy {
         this.data.templates = await this.data.onListRefresh();
         this.lastSelectedId = newId;
         this.selectedId.setValue(newId, { emitEvent: true });
+        this.dialogMode = 'manage';
+        this.duplicatePanelExpanded = false;
         this.duplicateOkMessage = this.translate.instant('reportTemplates.manage.createOk');
         this.cdr.markForCheck();
       }
@@ -138,6 +158,7 @@ export class ReportTemplateManageDialogComponent implements OnInit, OnDestroy {
         this.nomeRenomear.setValue(nome);
         this.nomeDuplicata.reset('');
         this.duplicateBaseName = '';
+        this.duplicatePanelExpanded = false;
         this.duplicateOkMessage = this.translate.instant('reportTemplates.manage.duplicateOk');
         this.cdr.markForCheck();
       }
@@ -158,7 +179,7 @@ export class ReportTemplateManageDialogComponent implements OnInit, OnDestroy {
         this.data.templates = await this.data.onListRefresh();
         const row = this.data.templates.find((t) => t.id === id);
         if (row) {
-          this.nomeRenomear.setValue(stripTemplateOptionSuffix(row.name));
+          this.nomeRenomear.setValue(stripReportTemplateOptionSuffix(row.name));
         }
         this.duplicateOkMessage = '';
         this.cdr.markForCheck();

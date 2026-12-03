@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
 import { normalizeHtmlPdfOptions } from '../shared/pdf-html-renderer.js';
 import { getFirestoreDb, getStorageBucket } from '../shared/firebase-admin.js';
 import { sanitizeDocxFileName } from './dimensions.js';
+import { buildAttachmentContentDisposition } from '../shared/content-disposition.js';
 import { DocxExportError, toPublicErrorMessage } from './errors.js';
 import { runDocxExportPipeline } from './pipeline.js';
 import {
@@ -552,7 +553,6 @@ export const downloadReportDocxExport = onRequest(
 
       const [buffer] = await getStorageBucket().file(job.downloadPath).download();
       const fileName = job.fileName || 'relatorio.docx';
-      const encodedName = encodeURIComponent(fileName);
 
       res.setHeader(
         'Content-Type',
@@ -560,7 +560,7 @@ export const downloadReportDocxExport = onRequest(
       );
       res.setHeader(
         'Content-Disposition',
-        `attachment; filename="${encodedName}"; filename*=UTF-8''${encodedName}`
+        buildAttachmentContentDisposition(fileName)
       );
       res.setHeader('Cache-Control', 'private, max-age=0, no-store');
       res.status(200).send(buffer);

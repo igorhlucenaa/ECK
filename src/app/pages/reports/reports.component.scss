@@ -399,6 +399,18 @@ ngx-charts-bar-horizontal,
     cursor: not-allowed;
   }
 
+  &--library-route {
+    opacity: 1;
+
+    .rp-workflow-tab__icon {
+      background: #ede9fe;
+      mat-icon { color: #7c3aed; }
+    }
+
+    .rp-workflow-tab__label strong { color: #5b21b6; }
+    .rp-workflow-tab__label span { color: #7c3aed; }
+  }
+
   &--clickable:not(.rp-workflow-tab--disabled) {
     cursor: pointer;
     &:hover:not(.rp-workflow-tab--active) {
@@ -908,6 +920,39 @@ ngx-charts-bar-horizontal,
       width: 12px;
       height: 12px;
       line-height: 12px;
+    }
+  }
+}
+
+.rp-setup-guide__templates-alt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #ddd6fe;
+  background: #faf5ff;
+
+  mat-icon {
+    color: #7c3aed;
+    margin-top: 2px;
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #5b21b6;
+
+    strong {
+      font-size: 14px;
+      color: #4c1d95;
     }
   }
 }
@@ -1973,6 +2018,13 @@ ngx-charts-bar-horizontal,
 .rp-client-templates-btn {
   align-self: flex-start;
   margin-top: 4px;
+
+  &--emphasized {
+    border-color: #7c3aed;
+    color: #5b21b6;
+    font-weight: 600;
+    background: #f5f3ff;
+  }
 }
 
 .rp-no-project-banner {

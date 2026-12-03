@@ -181,9 +181,10 @@
     <!-- Atalho: biblioteca de templates do cliente (sem projeto/formulário) -->
     <button mat-stroked-button
             class="rp-client-templates-btn"
+            [class.rp-client-templates-btn--emphasized]="montarTabShowsLibraryShortcut"
             *ngIf="filterClientControl.value && !isIndividualMode && currentUserRole !== 'viewer'"
             (click)="enterClientTemplateLibrary()"
-            matTooltip="{{ 'Cria e edita templates da biblioteca do cliente' | translate }}">
+            [matTooltip]="(montarTabShowsLibraryShortcut ? 'reports.formWorkflow.clientTemplatesBtnTooltip' : 'Cria e edita templates da biblioteca do cliente') | translate">
       <mat-icon>library_books</mat-icon>
       {{ 'Templates do cliente' | translate }}
     </button>
@@ -282,15 +283,27 @@
        *ngIf="currentUserRole !== 'viewer'"
        [class.rp-workflow-tab--done]="selectedTabIndex === 2 && relatorioConfiguracao.length > 0"
        [class.rp-workflow-tab--active]="selectedTabIndex === 1"
-       [class.rp-workflow-tab--disabled]="!clientTemplateLibraryMode && competencias.length === 0"
-       (click)="(clientTemplateLibraryMode || competencias.length > 0) && goToTab(1)"
-       matTooltip="{{ !clientTemplateLibraryMode && competencias.length === 0 ? ('Configure as competências primeiro' | translate) : (clientTemplateLibraryMode ? ('reports.formWorkflow.templateLibraryTooltip' | translate) : '') }}">
+       [class.rp-workflow-tab--disabled]="montarWorkflowTabDisabled"
+       [class.rp-workflow-tab--library-route]="montarTabShowsLibraryShortcut"
+       (click)="onWorkflowMontarTabClick()"
+       [matTooltip]="(
+         clientTemplateLibraryMode
+           ? 'reports.formWorkflow.templateLibraryTooltip'
+           : montarTabShowsLibraryShortcut
+             ? 'reports.formWorkflow.montarLibraryShortcut'
+             : montarWorkflowTabDisabled
+               ? 'Configure as competências primeiro'
+               : ''
+       ) | translate">
     <div class="rp-workflow-tab__icon">
       <mat-icon>dashboard_customize</mat-icon>
     </div>
     <div class="rp-workflow-tab__label">
       <strong>{{ 'Montar' | translate }}</strong>
-      <span>{{ 'Seções e gráficos' | translate }}</span>
+      <span *ngIf="clientTemplateLibraryMode">{{ 'reports.formWorkflow.montarTabLibraryActive' | translate }}</span>
+      <span *ngIf="!clientTemplateLibraryMode && competencias.length > 0">{{ 'Seções e gráficos' | translate }}</span>
+      <span *ngIf="montarTabShowsLibraryShortcut">{{ 'reports.formWorkflow.montarTabLibraryHint' | translate }}</span>
+      <span *ngIf="montarWorkflowTabDisabled">{{ 'Seções e gráficos' | translate }}</span>
     </div>
   </div>
 
@@ -392,6 +405,18 @@
               </button>
             </div>
 
+          </div>
+
+          <div class="rp-setup-guide__templates-alt" *ngIf="montarTabShowsLibraryShortcut">
+            <mat-icon>layers</mat-icon>
+            <div class="rp-setup-guide__templates-alt__text">
+              <strong>{{ 'reports.formWorkflow.templatesShortcutTitle' | translate }}</strong>
+              <span>{{ 'reports.formWorkflow.templatesShortcutBody' | translate }}</span>
+            </div>
+            <button mat-stroked-button color="primary" type="button" (click)="enterClientTemplateLibrary()">
+              <mat-icon>library_books</mat-icon>
+              {{ 'Templates do cliente' | translate }}
+            </button>
           </div>
 
           <div class="rp-comp-import">

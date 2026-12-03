@@ -28,6 +28,11 @@ export function reportTemplateDisplayName(data: Record<string, unknown>): string
   return String(data['nome'] || data['name'] || 'Sem nome');
 }
 
+/** Remove sufixos de escopo ex.: "Leroy (global)" ou "Leroy (cliente: …)". */
+export function stripReportTemplateOptionSuffix(label: string): string {
+  return label.replace(/\s*\([^)]*\)\s*$/, '').trim() || label;
+}
+
 function mapDoc(
   id: string,
   data: Record<string, unknown>,
@@ -42,8 +47,14 @@ function mapDoc(
   if (docClientId === clientId) {
     return { id, name, clientId: docClientId, scope: 'client' };
   }
-  const clientLabel = clientNames?.get(docClientId) || docClientId;
-  return { id, name, clientId: docClientId, scope: 'other', clientLabel };
+  const clientLabel = clientNames?.get(docClientId)?.trim() || '';
+  return {
+    id,
+    name,
+    clientId: docClientId,
+    scope: 'other',
+    ...(clientLabel ? { clientLabel } : {}),
+  };
 }
 
 /** Templates do cliente + globais (sem clientId). Opcional: todos os clientes (admin). */
@@ -71,7 +82,10 @@ export async function fetchReportTemplatesForClientScope(
       getDocs(coll),
     ]);
     byClientSnap.docs.forEach((d) => {
-      byId.set(d.id, mapDoc(d.id, d.data() as Record<string, unknown>, clientId));
+      byId.set(
+        d.id,
+        mapDoc(d.id, d.data() as Record<string, unknown>, clientId, options?.clientNames)
+      );
     });
     allSnap.docs.forEach((d) => {
       const data = d.data() as Record<string, unknown>;
@@ -92,7 +106,8 @@ export async function ensureReportTemplateInList(
   firestore: Firestore,
   list: ReportTemplateListItem[],
   templateId: string | undefined,
-  clientId: string
+  clientId: string,
+  clientNames?: Map<string, string>
 ): Promise<ReportTemplateListItem[]> {
   if (!templateId || list.some((t) => t.id === templateId)) {
     return list;
@@ -102,7 +117,12 @@ export async function ensureReportTemplateInList(
     if (!templateDoc.exists()) {
       return list;
     }
-    const item = mapDoc(templateDoc.id, templateDoc.data() as Record<string, unknown>, clientId);
+    const item = mapDoc(
+      templateDoc.id,
+      templateDoc.data() as Record<string, unknown>,
+      clientId,
+      clientNames
+    );
     return [...list, item].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   } catch {
     return list;

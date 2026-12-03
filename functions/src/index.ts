@@ -19,6 +19,7 @@ import {
 } from './docx-export/handlers.js';
 import { notifyReportReleased } from './report-release-notify.js';
 import { normalizeUnlayerHtmlForEmail } from './shared/email-template-html.js';
+import { buildAttachmentContentDisposition } from './shared/content-disposition.js';
 import { getFirebaseAuth } from './shared/firebase-admin.js';
 
 export {
@@ -1450,7 +1451,10 @@ export const generateReportPdf = onRequest(
       }
 
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.setHeader(
+        'Content-Disposition',
+        buildAttachmentContentDisposition(fileName)
+      );
       res.setHeader('Cache-Control', 'no-store, max-age=0');
       res.status(200).send(pdfBuffer);
     } catch (error) {
