@@ -15,6 +15,12 @@ const BASE = process.env.E2E_BASE_URL || 'http://localhost:4200';
 const EMAIL = process.env.E2E_EMAIL || 'admin@admin.com';
 const PASS = process.env.E2E_PASS || '123@qwe';
 
+/** Quando definidos, pula o modal da lista (primeira linha ≠ projeto alvo). */
+const E2E_CLIENT_ID = process.env.E2E_CLIENT_ID || '2vojkw8f4YkpzhcA93Gn';
+const E2E_PROJECT_ID = process.env.E2E_PROJECT_ID || 'kS2WWkt8ADlKIldueUJk';
+const E2E_TEMPLATE_ID = process.env.E2E_TEMPLATE_ID || 'pEwQCnagWUVh7GTL10gb';
+const E2E_AVALIADO = process.env.E2E_AVALIADO || 'E2E Avaliado 07-12';
+
 function log(step, detail = '') {
   console.log(`[E2E] ${step}${detail ? `: ${detail}` : ''}`);
 }
@@ -47,30 +53,6 @@ async function main() {
     await page.locator('button.login-btn[type="submit"]').click();
     await page.waitForURL(/\/(dashboard|projects)/, { timeout: 60_000 });
 
-    log('Projetos');
-    await page.goto(`${BASE}/projects`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
-
-    const reportBtn = page.locator('button.act-btn--report').first();
-    await reportBtn.waitFor({ state: 'visible', timeout: 30_000 });
-    await reportBtn.click();
-
-    // Projetos concluídos com template: pode ir direto a /reports; caso contrário abre o modal.
-    const continueBtn = page.getByRole('button', { name: /^Continue$/i });
-    await Promise.race([
-      page.waitForURL(/\/reports\?.*exportAction=individualPdf/, { timeout: 20_000 }),
-      continueBtn.waitFor({ state: 'visible', timeout: 20_000 }),
-    ]).catch(() => {});
-
-    if (await continueBtn.isVisible().catch(() => false)) {
-      log('Modal export', 'Individual PDF + Continue');
-      await continueBtn.click();
-    } else {
-      log('Modal export', 'omitido (atalho direto)');
-    }
-
-    await page.waitForURL(/\/reports\?.*exportAction=individualPdf/, { timeout: 60_000 });
-    log('Relatórios', page.url());
-
     const pdfResponsePromise = page
       .waitForResponse(
         (r) => r.url().includes('generateReportPdf') && r.request().method() === 'POST',
@@ -79,6 +61,20 @@ async function main() {
       .catch(() => null);
 
     const downloadPromise = page.waitForEvent('download', { timeout: 300_000 }).catch(() => null);
+
+    const reportsExportUrl = new URL('/reports', BASE);
+    reportsExportUrl.searchParams.set('clientId', E2E_CLIENT_ID);
+    reportsExportUrl.searchParams.set('projectId', E2E_PROJECT_ID);
+    reportsExportUrl.searchParams.set('templateId', E2E_TEMPLATE_ID);
+    reportsExportUrl.searchParams.set('exportAction', 'individualPdf');
+    reportsExportUrl.searchParams.set('returnTo', 'projects');
+    reportsExportUrl.searchParams.set('avaliado', E2E_AVALIADO);
+
+    log('Exportação direta', reportsExportUrl.pathname + reportsExportUrl.search);
+    await page.goto(reportsExportUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 120_000 });
+
+    await page.waitForURL(/\/reports\?.*exportAction=individualPdf/, { timeout: 60_000 }).catch(() => {});
+    log('Relatórios', page.url());
 
     await page.waitForURL(/\/projects/, { timeout: 300_000 }).catch(async () => {
       await page.waitForTimeout(5000);

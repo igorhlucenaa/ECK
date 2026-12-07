@@ -1670,6 +1670,20 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
             this.avaliadoControl.setValue(avaliadoParam, { emitEvent: false });
           } else if (avaliadoParam) {
             this.pendingAvaliadoFromQuery = avaliadoParam;
+            if (!this.isIndividualMode) {
+              this.selectedAvaliado = avaliadoParam;
+              this.avaliadoControl.setValue(avaliadoParam, { emitEvent: false });
+            }
+          }
+          if (
+            avaliadoParam &&
+            ['viewer', 'admin_client'].includes(this.currentUserRole) &&
+            this.selectedAssessmentId
+          ) {
+            this.viewerSnapshotLoaded = await this.loadSnapshotForViewer();
+            if (this.viewerSnapshotLoaded) {
+              this.selectedTabIndex = 2;
+            }
           }
           try {
             if (exportAction && exportAction !== 'openReports') {
@@ -3931,9 +3945,21 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       this.savedReports = [];
       return;
     }
-    const byClientSnap = await getDocs(
-      query(collection(this.firestore, 'reports'), where('clientId', '==', clientId))
-    );
+    // Visualizador acessa snapshot em releasedReports; a collection reports é só admin.
+    if (this.currentUserRole === 'viewer') {
+      this.savedReports = [];
+      return;
+    }
+    let byClientSnap;
+    try {
+      byClientSnap = await getDocs(
+        query(collection(this.firestore, 'reports'), where('clientId', '==', clientId))
+      );
+    } catch (e) {
+      console.error('Erro ao carregar relatórios salvos:', e);
+      this.savedReports = [];
+      return;
+    }
     const byClient = byClientSnap.docs.map(doc => ({
       id: doc.id,
       name: doc.data()['nome'] || doc.id
@@ -8013,11 +8039,16 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     try {
-      await Promise.all([
+      const parallel = await Promise.allSettled([
         this.carregarRelatoriosSalvos(),
         this.carregarTemplatesSalvos(),
         this.loadCompetencyGroups(clientId),
       ]);
+      parallel.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          console.error('[Relatório] Falha ao carregar dados do cliente (passo', index, '):', result.reason);
+        }
+      });
 
       const projectsSnap = await getDocs(
         query(collection(this.firestore, 'projects'), where('clientId', '==', clientId))

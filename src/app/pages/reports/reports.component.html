@@ -1615,7 +1615,7 @@
 
               <div *ngIf="getCompetenciasGraficosCached(secao).length > 0">
                 <mat-form-field appearance="outline" class="ui-only" style="width: 250px; margin-bottom: 16px;">
-                  <mat-label>{{ '{{ \'Tipo de gráfico\' | translate }}' | translate }}</mat-label>
+                  <mat-label>{{ 'Tipo de gráfico' | translate }}</mat-label>
                   <mat-select [formControl]="getTipoGraficoControl(i)" (selectionChange)="onTipoGraficoChange(secao, i)">
                     <mat-option value="barra">Barra Comparativa</mat-option>
                     <mat-option value="radar">Radar Comparativo</mat-option>
