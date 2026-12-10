@@ -66,7 +66,6 @@ export const PERMISSIONS: Record<AppRole, RolePermissions> = {
   admin_client: {
     routes: [
       'dashboard',
-      'clients',
       'projects',
       'participants',
       'orders',

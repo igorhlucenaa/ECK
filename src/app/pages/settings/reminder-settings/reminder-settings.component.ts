@@ -267,7 +267,10 @@ export class ReminderSettingsComponent implements OnInit {
         query(collection(this.firestore, 'projects'), where('clientId', '==', clientId))
       );
       this.projects = snap.docs
-        .filter(d => !['Cancelado', 'Inativo'].includes(d.data()['status'] || ''))
+        .filter((d) => {
+          const status = String(d.data()['status'] || '');
+          return !['Cancelado', 'cancelado', 'Inativo', 'Concluído', 'concluido'].includes(status);
+        })
         .map(d => ({ id: d.id, name: String(d.data()['name'] || 'Projeto sem nome') }))
         .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
       if (this.userRole === 'viewer' && this.viewerProjectIds.size > 0) {
@@ -288,6 +291,38 @@ export class ReminderSettingsComponent implements OnInit {
       this.snackBar.open(this.translate.instant('Selecione um cliente e um projeto para salvar as configurações.'), this.translate.instant('Fechar'), {
         duration: 3000,
       });
+      return;
+    }
+
+    if (!this.form.controls.enabled.value) {
+      this.isSaving = true;
+      try {
+        await setDoc(
+          doc(this.firestore, 'reminderSettings', this.settingsDocId),
+          {
+            clientId: this.selectedClientId,
+            projectId: this.selectedProjectId,
+            enabled: false,
+            updatedAt: new Date(),
+            updatedBy: this.userEmail || 'system',
+          },
+          { merge: true }
+        );
+        this.snackBar.open(
+          this.translate.instant('Lembretes automáticos desativados para este projeto.'),
+          this.translate.instant('Fechar'),
+          { duration: 3000 }
+        );
+      } catch (error) {
+        console.error('Erro ao desativar lembretes:', error);
+        this.snackBar.open(
+          this.translate.instant('Erro ao salvar configurações de lembrete.'),
+          this.translate.instant('Fechar'),
+          { duration: 3000 }
+        );
+      } finally {
+        this.isSaving = false;
+      }
       return;
     }
 

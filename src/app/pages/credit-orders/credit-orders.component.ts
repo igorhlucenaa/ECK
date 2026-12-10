@@ -45,6 +45,7 @@ export interface Order {
   clientName: string;
   openingBalance: number; // Créditos iniciais
   usedBalance: number; // Créditos utilizados
+  reservedBalance: number; // Reservados no cliente (snapshot)
   remainingBalance: number; // Créditos restantes
   daysRemaining: number | null; // Dias até expiração
   status: 'Pendente' | 'Aprovado' | 'Rejeitado' | 'Expirado';
@@ -85,6 +86,7 @@ export class CreditOrdersComponent implements OnInit {
     'status',
     'openingBalance',
     'usedBalance',
+    'reservedBalance',
     'remainingBalance',
     'expirationDate',
     'daysRemaining',
@@ -166,10 +168,15 @@ export class CreditOrdersComponent implements OnInit {
         clientsSnapshot = await getDocs(query(clientsCollection, where('__name__', '==', 'nonexistent')));
       }
 
-      this.clientsList = clientsSnapshot.docs.map((doc) => ({
-        id: doc.id,
-        name: doc.data()['companyName'] || 'Não identificado',
-      }));
+      const reservedByClient: Record<string, number> = {};
+      this.clientsList = clientsSnapshot.docs.map((doc) => {
+        const data = doc.data();
+        reservedByClient[doc.id] = data['reservedCredits'] ?? 0;
+        return {
+          id: doc.id,
+          name: data['companyName'] || 'Não identificado',
+        };
+      });
       this.clientsFiltered = [...this.clientsList];
       this.clientSearchCtrl.valueChanges.subscribe(s => {
         const q = (s || '').toLowerCase();
@@ -219,6 +226,7 @@ export class CreditOrdersComponent implements OnInit {
           clientName: clientsMap[data['clientId']] || 'Não identificado',
           openingBalance: balance.creditsPurchased,
           usedBalance: balance.creditsUsed,
+          reservedBalance: reservedByClient[data['clientId']] ?? 0,
           remainingBalance: balance.creditsAvailable,
           daysRemaining,
           expirationDate: validityDate,

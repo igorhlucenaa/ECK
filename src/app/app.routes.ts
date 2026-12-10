@@ -138,6 +138,10 @@ export const routes: Routes = [
         canActivate: [AuthGuard],
         data: { appRoute: 'users' },
       },
+      {
+        path: '**',
+        redirectTo: '/authentication/error',
+      },
     ],
   },
   {

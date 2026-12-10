@@ -108,6 +108,9 @@ export class ProjectDetailComponent implements OnInit {
   projectStatus: string = '';
   currentUserRole: string = '';
   currentUserId: string = '';
+  /** NOVO-82: créditos reservados/consumidos neste projeto (avaliados). */
+  projectCreditsReserved = 0;
+  projectCreditsConsumed = 0;
 
   /** Nome do formulário (avaliação) para exibição quando o campo está travado na edição. */
   lockedAssessmentName = '';
@@ -383,6 +386,31 @@ export class ProjectDetailComponent implements OnInit {
     }
   }
 
+  private async loadProjectCreditSummary(projectId: string): Promise<void> {
+    try {
+      const participantsRef = collection(this.firestore, 'participants');
+      const snap = await getDocs(
+        query(participantsRef, where('projectId', '==', projectId), where('type', '==', 'avaliado'))
+      );
+      let reserved = 0;
+      let consumed = 0;
+      snap.docs.forEach((d) => {
+        const data = d.data();
+        if (data['creditConsumed'] === true) {
+          consumed += 1;
+        } else if (data['creditReserved'] === true) {
+          reserved += 1;
+        }
+      });
+      this.projectCreditsReserved = reserved;
+      this.projectCreditsConsumed = consumed;
+    } catch (error) {
+      console.error('Erro ao carregar créditos do projeto:', error);
+      this.projectCreditsReserved = 0;
+      this.projectCreditsConsumed = 0;
+    }
+  }
+
   async loadUserGroups(clientId?: string | null): Promise<void> {
     try {
       const effectiveClientId =
@@ -469,6 +497,7 @@ export class ProjectDetailComponent implements OnInit {
           ]);
         }
         await this.updateUsersInGroups();
+        await this.loadProjectCreditSummary(id);
         await this.applyStructuralFieldLocks();
       } else {
         this.snackBar.open(this.translate.instant('Projeto não encontrado!'), this.translate.instant('Fechar'), {
@@ -570,10 +599,21 @@ export class ProjectDetailComponent implements OnInit {
       return;
     }
 
-    const deadlineValue = this.form.get('deadline')?.value;
+    const deadlineControl = this.form.get('deadline');
+    const deadlineValue = deadlineControl?.value;
     const deadlineDate = deadlineValue ? new Date(deadlineValue) : null;
     if (deadlineDate) deadlineDate.setHours(0, 0, 0, 0);
-    if (!deadlineDate || deadlineDate < this.today) {
+    const deadlineInPast = !!deadlineDate && deadlineDate < this.today;
+    const isNewProject = !this.isEditMode || !this.projectId;
+
+    if (isNewProject && (!deadlineDate || deadlineInPast)) {
+      this.snackBar.open(this.translate.instant('O prazo de preenchimento não pode ser uma data anterior a hoje.'), this.translate.instant('Fechar'), {
+        duration: 4000,
+      });
+      return;
+    }
+
+    if (this.isEditMode && deadlineInPast && deadlineControl?.dirty) {
       this.snackBar.open(this.translate.instant('O prazo de preenchimento não pode ser uma data anterior a hoje.'), this.translate.instant('Fechar'), {
         duration: 4000,
       });
@@ -666,14 +706,26 @@ export class ProjectDetailComponent implements OnInit {
   async concludeProject(): Promise<void> {
     if (!this.projectId) return;
 
+    let creditsToConsume = 0;
+    try {
+      creditsToConsume = await this.projectService.countReservedEvaluatees(this.projectId);
+    } catch {
+      creditsToConsume = 0;
+    }
+
+    const creditsLine =
+      creditsToConsume === 1
+        ? this.translate.instant('projects.conclude.confirmCreditsOne')
+        : this.translate.instant('projects.conclude.confirmCreditsMany', { count: creditsToConsume });
+
     const dialogRef = this.dialog.open(ConfirmDialogComponent, {
       width: '480px',
       data: {
-        title: 'Concluir Projeto',
-        message:
-          'Ao concluir este projeto, todos os links não respondidos serão encerrados e 1 crédito será debitado do saldo do cliente. Esta ação não pode ser desfeita. Deseja continuar?',
-        confirmLabel: 'Concluir',
-        cancelLabel: 'Cancelar',
+        title: this.translate.instant('projects.conclude.confirmTitle'),
+        message: `${this.translate.instant('projects.conclude.confirmBody')}\n\n${creditsLine}`,
+        confirmText: this.translate.instant('projects.conclude.confirmAction'),
+        cancelText: this.translate.instant('Cancelar'),
+        type: 'warning',
       },
     });
 
@@ -682,10 +734,21 @@ export class ProjectDetailComponent implements OnInit {
 
     this.isConcluding = true;
     try {
-      await this.projectService.concludeProject(this.projectId, this.currentUserId || 'admin');
+      const { consumed } = await this.projectService.concludeProject(
+        this.projectId,
+        this.currentUserId || 'admin'
+      );
       this.projectStatus = 'concluido';
       this.form.get('status')?.setValue('concluido');
-      this.snackBar.open(this.translate.instant('Projeto concluído com sucesso! 1 crédito debitado.'), this.translate.instant('Fechar'), { duration: 4000 });
+      const snackKey =
+        consumed === 1
+          ? 'projects.conclude.successOne'
+          : 'projects.conclude.successMany';
+      this.snackBar.open(
+        this.translate.instant(snackKey, { count: consumed }),
+        this.translate.instant('Fechar'),
+        { duration: 4000 }
+      );
     } catch (error: any) {
       const msg: string = error?.message || '';
       if (msg.includes('Saldo insuficiente')) {

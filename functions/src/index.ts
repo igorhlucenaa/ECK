@@ -17,7 +17,7 @@ import {
   processReportDocxExportHttp,
   processReportDocxExportJob,
 } from './docx-export/handlers.js';
-import { notifyReportReleased } from './report-release-notify.js';
+import { notifyReportReleased, notifyReportReleasedCallable } from './report-release-notify.js';
 import { normalizeUnlayerHtmlForEmail } from './shared/email-template-html.js';
 import { buildAttachmentContentDisposition } from './shared/content-disposition.js';
 import { getFirebaseAuth } from './shared/firebase-admin.js';
@@ -29,6 +29,7 @@ export {
   processReportDocxExportHttp,
   processReportDocxExportJob,
   notifyReportReleased,
+  notifyReportReleasedCallable,
 };
 
 export { sendBrandedPasswordResetEmail } from './branded-password-reset-email.js';
@@ -1063,6 +1064,12 @@ async function processPendingAssessmentReminders(
       }
 
       const participantData = await getParticipantData(participantId);
+      const deliveryStatus = normalizeOptionalString(participantData?.deliveryStatus)?.toLowerCase();
+      const inviteSentAt = asDate(linkData.inviteSentAt) || asDate(linkData.initialInviteSentAt);
+      if (deliveryStatus !== 'sent' && !inviteSentAt) {
+        stats.skipped += 1;
+        continue;
+      }
       if (participantData?.blocked === true) {
         stats.skipped += 1;
         continue;

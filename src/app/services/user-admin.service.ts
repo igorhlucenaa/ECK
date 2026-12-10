@@ -25,6 +25,22 @@ export class UserAdminService {
     await callable({});
   }
 
+  async notifyReportReleased(payload: {
+    clientId: string;
+    assessmentId: string;
+    avaliadoName: string;
+    projectId?: string;
+    participantId?: string;
+    snapshotId: string;
+  }): Promise<Record<string, unknown>> {
+    const callable = httpsCallable<
+      typeof payload,
+      Record<string, unknown>
+    >(this.functions, 'notifyReportReleasedCallable');
+    const res = await callable(payload);
+    return res.data ?? {};
+  }
+
   async sendBrandedPasswordResetEmail(
     email: string,
     continueUrl?: string

@@ -420,6 +420,14 @@ export class EmailSelectionDialogComponent implements OnInit {
   /** Filtra participantes conforme o tipo de template (avaliado vs avaliador) */
   matchesTemplateAudience(participant: any): boolean {
     const emailType = this.data.emailType || this.emailType;
+    if (emailType?.startsWith('lembrete')) {
+      const sent =
+        participant.deliveryStatus === 'sent' ||
+        (participant.status && participant.status !== 'Não Enviado');
+      if (!sent) {
+        return false;
+      }
+    }
     if (!emailType || emailType === 'cadastro') return true;
     if (['conviteAvaliador', 'lembreteAvaliador'].includes(emailType)) {
       return participant.type === 'avaliador';
@@ -495,7 +503,7 @@ export class EmailSelectionDialogComponent implements OnInit {
         throw new Error('Template nao encontrado.');
       }
 
-      // Enviar e-mails para cada participante selecionado
+      let sentCount = 0;
       for (const key of this.selectedParticipants) {
         const participant = this.dataSource.data.find(
           (p) => this.getParticipantKey(p) === key
@@ -524,14 +532,18 @@ export class EmailSelectionDialogComponent implements OnInit {
           await updateDoc(participantRef, {
             assessments: arrayUnion(this.selectedAssessmentId),
             status: 'pending',
+            deliveryStatus: 'sent',
             lastEmailSentAt: serverTimestamp(),
           });
-
-          const msg = this.translate.instant('E-mail enviado para {{name}}', { name: participant.name });
-          this.snackBar.open(msg, this.translate.instant('Fechar'), { duration: 3000 });
+          sentCount += 1;
         }
       }
 
+      this.snackBar.open(
+        this.translate.instant('{{count}} e-mail(s) enviado(s) com sucesso.', { count: sentCount }),
+        this.translate.instant('Fechar'),
+        { duration: 5000 }
+      );
       this.dialogRef.close();
     } catch (error) {
       console.error('Erro ao enviar e-mails ou atualizar documentos:', error);

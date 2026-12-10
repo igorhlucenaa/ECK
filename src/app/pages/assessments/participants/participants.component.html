@@ -423,14 +423,14 @@
         <div class="credit-sep"></div>
         <div class="credit-item credit-item--amber">
           <span class="credit-item__value">{{ currentClientCredits!.reservado }}</span>
-          <span class="credit-item__label">Reservados</span>
-          <span class="credit-item__hint">projetos em andamento</span>
+          <span class="credit-item__label">{{ 'Reservados' | translate }}</span>
+          <span class="credit-item__hint">{{ 'avaliados em projetos ativos' | translate }}</span>
         </div>
         <div class="credit-sep"></div>
         <div class="credit-item credit-item--blue">
           <span class="credit-item__value">{{ currentClientCredits!.consumido }}</span>
-          <span class="credit-item__label">Consumidos</span>
-          <span class="credit-item__hint">{{ 'projetos concluídos' | translate }}</span>
+          <span class="credit-item__label">{{ 'Consumidos' | translate }}</span>
+          <span class="credit-item__hint">{{ 'créditos já utilizados (projetos concluídos)' | translate }}</span>
         </div>
         <div class="credit-sep"></div>
         <div class="credit-item credit-item--gray">

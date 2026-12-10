@@ -194,15 +194,14 @@ export class CreateUserGroupComponent implements OnInit {
       let snap;
 
       if (this.currentUserRole === 'admin_master') {
-        // Admin master vê TODOS os usuários (viewer + admin_client) para poder montar o grupo.
-        // O vínculo com o cliente é criado pela associação ao grupo, não pelo pré-filtro.
-        snap = await getDocs(
-          query(usersCollection, where('role', 'in', ['viewer', 'admin_client']))
-        );
+        const [snapLegacy, snapArray] = await Promise.all([
+          getDocs(query(usersCollection, where('client', '==', clientId))),
+          getDocs(query(usersCollection, where('clients', 'array-contains', clientId))),
+        ]);
         const docsMap = new Map<string, any>();
-        snap.docs.forEach(d => docsMap.set(d.id, d));
+        [...snapLegacy.docs, ...snapArray.docs].forEach((d) => docsMap.set(d.id, d));
         this.users = Array.from(docsMap.values())
-          .map(d => ({
+          .map((d) => ({
             id: d.id,
             name: d.data()['name'] || 'Sem Nome',
             surname: d.data()['surname'] || 'Sem Sobrenome',

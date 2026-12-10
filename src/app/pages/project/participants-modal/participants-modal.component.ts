@@ -83,6 +83,13 @@ interface Assessment {
   clientId: string;
 }
 
+const PROJECT_INVITE_EMAIL_TYPES = new Set([
+  'conviteAvaliador',
+  'conviteRespondente',
+  'convite',
+  'cadastro',
+]);
+
 @Component({
   selector: 'app-participants-modal',
   standalone: true,
@@ -524,6 +531,9 @@ export class ParticipantsModalComponent implements OnInit {
         .filter((t) => {
           const cid = t.clientId;
           const isGlobal = cid === undefined || cid === null || cid === '';
+          if (!PROJECT_INVITE_EMAIL_TYPES.has(t.emailType)) {
+            return false;
+          }
           return isGlobal || cid === clientId;
         });
 

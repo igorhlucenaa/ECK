@@ -1578,7 +1578,7 @@
 
             <div *ngSwitchCase="'introducao'">
               <h2>{{ secao.titulo }}</h2>
-              <div class="report-rich-text" [innerHTML]="getSecaoHtmlComVariaveis(secao.texto)"></div>
+              <div *ngIf="secaoRichTextHasContent(secao)" class="report-rich-text" [innerHTML]="getSecaoHtmlComVariaveis(secao.texto)"></div>
             </div>
 
             <div *ngSwitchCase="'resumo'">
@@ -1614,7 +1614,7 @@
               </div>
 
               <div *ngIf="getCompetenciasGraficosCached(secao).length > 0">
-                <mat-form-field appearance="outline" class="ui-only" style="width: 250px; margin-bottom: 16px;">
+                <mat-form-field *ngIf="allowChartTypeEditInPreview" appearance="outline" class="ui-only" style="width: 250px; margin-bottom: 16px;">
                   <mat-label>{{ 'Tipo de gráfico' | translate }}</mat-label>
                   <mat-select [formControl]="getTipoGraficoControl(i)" (selectionChange)="onTipoGraficoChange(secao, i)">
                     <mat-option value="barra">Barra Comparativa</mat-option>
@@ -1807,18 +1807,21 @@
                           <tr [style.background-color]="getTableHeaderColors(secao).footer" style="color: white; font-weight: bold;">
                             <td style="border: 1px solid #ddd; padding: 8px; font-size: 12px;">{{ 'Média' | translate }}</td>
                             <ng-container *ngFor="let categoria of tabelaData.mediasGerais">
-                              <td colspan="5" style="border: 1px solid #ddd; padding: 8px; text-align: center; font-size: 12px;">{{ categoria.media | number:'1.2-2' }}</td>
+                              <td colspan="5" style="border: 1px solid #ddd; padding: 8px; text-align: center; font-size: 12px;">
+                                {{ categoria.totalRespostas > 0 ? (categoria.media | number:'1.2-2') : '—' }}
+                              </td>
                             </ng-container>
                           </tr>
                           <tr>
                             <td style="border: 1px solid #ddd; padding: 8px; font-size: 12px; font-weight: bold;">{{ 'Média sem autoavaliação' | translate }}</td>
-                            <ng-container *ngFor="let categoria of tabelaData.mediasGerais">
-                              <td colspan="5" style="border: 1px solid #ddd; padding: 8px; text-align: center; font-size: 12px;">
-                                <ng-container *ngIf="getAbreviacaoCategoria(categoria.categoria) !== 'A'">
-                                  {{ categoria.totalRespostas > 0 ? (categoria.media | number:'1.2-2') : '' }}
-                                </ng-container>
-                              </td>
-                            </ng-container>
+                            <td
+                              [attr.colspan]="tabelaData.mediasGerais.length * 5"
+                              style="border: 1px solid #ddd; padding: 8px; text-align: center; font-size: 12px; font-weight: bold;">
+                              <ng-container *ngIf="getMediaSemAutoavaliacao(tabelaData) as mediaGeral; else semMediaGeralFreq">
+                                {{ mediaGeral | number:'1.2-2' }}
+                              </ng-container>
+                              <ng-template #semMediaGeralFreq>—</ng-template>
+                            </td>
                           </tr>
                         </tfoot>
                       </table>
@@ -1873,7 +1876,9 @@
                             <tr [style.background-color]="getTableHeaderColors(secao).footer" style="color: white; font-weight: bold;">
                               <td style="border: 1px solid #ddd; padding: 8px;">{{ 'Média' | translate }}</td>
                               <ng-container *ngFor="let categoria of tabelaData.mediasGerais">
-                                <td colspan="5" style="border: 1px solid #ddd; padding: 8px; text-align: center;">{{ categoria.media | number:'1.2-2' }}</td>
+                                <td colspan="5" style="border: 1px solid #ddd; padding: 8px; text-align: center;">
+                                  {{ categoria.totalRespostas > 0 ? (categoria.media | number:'1.2-2') : '—' }}
+                                </td>
                               </ng-container>
                             </tr>
                           </tbody>
@@ -1903,13 +1908,15 @@
               <div class="report-rich-text" [innerHTML]="getSecaoHtmlComVariaveis(secao.texto)"></div>
               <ng-container *ngIf="getDestaquesAltasCached(secao) as tabelaAltas">
                 <div *ngIf="tabelaAltas.items.length > 0; else noDestaquesData" class="rp-subsecao-block">
-                  <h3 [style.color]="getDestaquesAltasColors(secao).text" style="margin-top: 20px;">{{ 'Avaliações mais altas' | translate }}</h3>
-                  <p
-                    style="font-size: 12px; color: #666; margin-bottom: 16px;"
-                    [innerHTML]="
-                      'Esta seção apresenta os comportamentos em que você obteve as maiores pontuações <strong>médias</strong> (com base na avaliação de todos os avaliadores). Pela perspectiva das outras pessoas, seus pontos fortes são estes padrões de comportamento específicos:'
-                        | translate
-                    "></p>
+                  <ng-container *ngIf="destaquesSubsectionNeedsBuiltinIntro(secao, 'altas')">
+                    <h3 [style.color]="getDestaquesAltasColors(secao).text" style="margin-top: 20px;">{{ 'Avaliações mais altas' | translate }}</h3>
+                    <p
+                      style="font-size: 12px; color: #666; margin-bottom: 16px;"
+                      [innerHTML]="
+                        'Esta seção apresenta os comportamentos em que você obteve as maiores pontuações <strong>médias</strong> (com base na avaliação de todos os avaliadores). Pela perspectiva das outras pessoas, seus pontos fortes são estes padrões de comportamento específicos:'
+                          | translate
+                      "></p>
+                  </ng-container>
                   <table class="tabela-destaques" style="width: 100%; border-collapse: collapse; margin-top: 20px; table-layout: fixed;">
                     <thead [style.background-color]="getDestaquesAltasColors(secao).header" style="color: white;">
                       <tr>
@@ -1932,13 +1939,15 @@
               </ng-container>
               <ng-container *ngIf="getDestaquesBaixasCached(secao) as tabelaBaixas">
                 <div *ngIf="tabelaBaixas.items.length > 0" class="rp-subsecao-block">
-                  <h3 [style.color]="getDestaquesBaixasColors(secao).text" style="margin-top: 30px;">{{ 'Avaliações mais baixas' | translate }}</h3>
-                  <p
-                    style="font-size: 12px; color: #666; margin-bottom: 16px;"
-                    [innerHTML]="
-                      'Esta seção apresenta os comportamentos em que você obteve as menores pontuações <strong>médias</strong> (com base na avaliação de todos os avaliadores). Pela perspectiva das outras pessoas, estes são os padrões de comportamento que podem ser desenvolvidos:'
-                        | translate
-                    "></p>
+                  <ng-container *ngIf="destaquesSubsectionNeedsBuiltinIntro(secao, 'baixas')">
+                    <h3 [style.color]="getDestaquesBaixasColors(secao).text" style="margin-top: 30px;">{{ 'Avaliações mais baixas' | translate }}</h3>
+                    <p
+                      style="font-size: 12px; color: #666; margin-bottom: 16px;"
+                      [innerHTML]="
+                        'Esta seção apresenta os comportamentos em que você obteve as menores pontuações <strong>médias</strong> (com base na avaliação de todos os avaliadores). Pela perspectiva das outras pessoas, estes são os padrões de comportamento que podem ser desenvolvidos:'
+                          | translate
+                      "></p>
+                  </ng-container>
                   <table class="tabela-destaques" style="width: 100%; border-collapse: collapse; margin-top: 20px; table-layout: fixed;">
                     <thead [style.background-color]="getDestaquesBaixasColors(secao).header" style="color: white;">
                       <tr>

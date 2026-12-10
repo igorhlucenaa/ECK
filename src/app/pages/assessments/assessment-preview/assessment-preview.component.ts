@@ -47,6 +47,9 @@ export class AssessmentPreviewComponent implements OnInit {
       this.surveyModel = new SurveyModel(this.data.surveyJSON);
       this.surveyModel.locale = '';
       this.surveyModel.showCompletedPage = false;
+      const sampleName = this.translate.instant('assessment.preview.sampleEvaluatedName');
+      this.surveyModel.setVariable('nome_avaliado', sampleName);
+      this.surveyModel.mergeData({ nome_avaliado: sampleName });
       this.surveyModel.onComplete.add(() => this.dialogRef.close());
     }
   }

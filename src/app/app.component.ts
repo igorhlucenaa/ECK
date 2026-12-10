@@ -65,10 +65,18 @@ export class AppComponent implements OnInit {
 
           // Permite a navegação após login sem forçar redirecionamento
           if (role === 'admin_master' || role === 'admin_client') {
+            const authPagesWithoutDashboardRedirect = [
+              '/authentication/error',
+              '/authentication/forgot-password',
+            ];
+            const skipDashboardRedirect = authPagesWithoutDashboardRedirect.some((p) =>
+              currentUrl.startsWith(p)
+            );
             if (
-              currentUrl === '/' ||
-              currentUrl === '' ||
-              currentUrl.includes('/authentication')
+              !skipDashboardRedirect &&
+              (currentUrl === '/' ||
+                currentUrl === '' ||
+                currentUrl.startsWith('/authentication/login'))
             ) {
               this.router.navigate(['/dashboard']);
             }

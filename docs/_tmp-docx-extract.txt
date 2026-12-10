@@ -1,0 +1,210 @@
+﻿ECK360 — Correções (testes de 02 a 07/12/2026)
+Como usar este documento
+Temos 5 itens críticos que precisam ser corrigidos da Etapa 1. Os da Etapa 2 e 3 precisam estar prontos antes de liberarmos logins para o primeiro cliente.
+Ambiente dos testes: eck360.web.app, cliente de teste "QA ECK360 – 0212", entre 02 e 07/12/2026. A Etapa 1 foi retestada na versão publicada depois de 03/12.
+Boa notícia: o fluxo completo funciona (projeto, convites, respostas, conclusão) e os cálculos do relatório estão corretos. Conferimos 12 médias, Johari, Destaques e Frequência com respostas definidas antes.
+Os códigos (NOVO-xx, D-xx, C-xx, F-xx) são os do nosso registro de testes. Use-os ao responder, para facilitar o reteste.
+Como vamos retestar: depois de cada publicação, repetimos os passos de cada item no cliente de teste. Um item só é dado como resolvido depois desse reteste, não pela homologação local.
+Etapa 1 — Itens críticos 
+1. PDF e Word travam em relatórios de tamanho real; o PDF também corta o lado direito da página (C-01, C-15/16/17)
+O que acontece: num relatório de tamanho real, nem o PDF nem o Word são gerados, e a aba do navegador trava. Teste de 09/12, no projeto "Feedback Eliwelton" (ECK Consulting, template "QA Template Completo", 20 competências, 114 frases, 4 respondentes):
+Exportação
+Caminho
+Resultado
+PDF individual
+Relatórios › Visualizar › Exportar PDF
+"Gerando PDF..." por mais de 6 min, depois "Página sem resposta". Sem download.
+PDF individual
+Projetos › ícone "Gerar Relatório" › PDF individual › Continuar
+Abre a tela de Relatórios em vez de exportar direto e trava igual. Sem download.
+Word (DOCX)
+Projetos › ícone "Gerar Relatório" › Relatório formatado (DOCX) › Continuar
+Abre a tela de Relatórios, "Gerando DOCX… o arquivo será baixado em instantes", depois "Página sem resposta". Sem download.
+Excel
+Projetos › ícone "Gerar Relatório" › Extrato do projeto (Excel)
+Sai em menos de 3 s, com 20 linhas no Resumo e 468 nas Respostas (4 × 117 perguntas). Dados completos.
+No PDF e no Word, a aba para de responder logo depois de o console registrar "[Relatório] Grupos por assessmentId: 1 → 20 competências". Nos primeiros minutos, nenhuma chamada de geração ao servidor (generateReportPdf) aparece na rede. Ao abrir o relatório, o console mostra erros NG0201 do Angular e cerca de 20 avisos de tradução faltando ("A opção 'Sem dados'…"). [Provável] A montagem do relatório formatado no navegador trava antes de chegar ao servidor, por causa do tamanho do relatório ou de alguma seção do template. Num relatório pequeno (2 competências, 1 par), o PDF saiu em 10,6 s.
+Além disso, quando o PDF sai, ele corta o lado direito da página (PDFs de 03/12 e de 09/12):
+Janela de Johari: metade direita cortada. Os quadrantes "Ponto forte conhecido" e "Ponto cego" não aparecem, e a competência em ponto cego some do gráfico.
+Destaques: some a coluna "Pontuação média sem autoavaliação", que define a ordem. A lista parece sem lógica, e a "mais baixa" aparece com nota 5,00.
+Tabela de Frequência e textos: a coluna "O" (Outros) e frases de introdução saem cortadas.
+Como reproduzir: Projetos › "Feedback Eliwelton" › "Gerar Relatório" › PDF individual ou DOCX › Continuar (travamento). Para o corte: qualquer relatório pequeno › Exportar PDF individual.
+Esperado: PDF e Word gerados para relatórios de tamanho real (20+ competências, 100+ frases), sem travar a página e com aviso de andamento (hoje a tela mostra "Carregando dados..." por falta da tradução de "Gerando PDF..."). Se for o caso, geração no servidor. Tabelas e gráficos dentro da largura do A4, ou essas seções na horizontal.
+Telas: o travamento do PDF e do Word em 09/12, e as páginas cortadas dos PDFs de 03/12 e 09/12 (abaixo).
+2. Créditos consumidos a mais na conclusão do projeto (NOVO-59/81)
+O que acontece: ao concluir um projeto, a plataforma consome participantes + 1 créditos, em vez de 1 por avaliado. Quando falta saldo, zera o que houver, sem avisar. Reproduzido duas vezes, a última em 07/12, na versão nova.
+Como reproduzir:
+Anote o saldo do cliente em Clientes, Pedidos e no painel do projeto.
+Crie um projeto com 1 avaliado e 1 avaliador (o avaliado reserva 1 crédito).
+Envie os convites e responda os dois. O projeto conclui sozinho.
+Confira o saldo nas 3 telas.
+Momento (projeto "Diagnóstico": 1 avaliado + 1 par, em 03/12)
+Disponíveis
+Reservados
+Antes de cadastrar o avaliado
+9
+1 (de outro projeto)
+Depois de cadastrar o avaliado
+8
+2
+Esperado depois da conclusão
+8
+1 (+1 consumido)
+Obtido depois da conclusão
+6
+painel mostra 0
+No projeto com 1 avaliado e 4 avaliadores, o cliente tinha 3 créditos e ficou com 0. Em 07/12, o projeto "Pendente" (2 participantes) levou o saldo de 6 para 4.
+Esperado: a conclusão converte a reserva do avaliado em 1 crédito consumido, sem consumir nada pelos avaliadores. Ajustar também o painel de créditos do projeto, que mostra 0 reservados com um avaliado cadastrado e "Consumidos" contando projetos em vez de créditos (NOVO-82).
+3. Template de um cliente pode ser alterado a partir de outro cliente (NOVO-13/14, 06/25/32)
+O que acontece: com o perfil Master (equipe ECK), em Relatórios › Gerenciar templates, com um cliente selecionado, dá para escolher o template de outro cliente e usar Salvar nome, Sobrescrever com editor e Excluir sobre o original. Confirmado em 07/12, na versão nova: estando na Leroy, renomeamos um template do cliente QA, e o nome mudou no QA. Em 02/12, "Sobrescrever" regravou o template de outro cliente com o nome, o conteúdo e o cliente do editor, sem pedir confirmação.
+Efeito de cada botão quando o template selecionado é de outro cliente (exemplo: consultor na Leroy, com o template da Hydro selecionado):
+Botão
+O que acontece com o template da Hydro
+Efeito nos relatórios da Hydro
+Sobrescrever com editor (grave)
+A estrutura é trocada pela que está no editor (da Leroy), e o template passa a pertencer à Leroy. Sem confirmação.
+Os projetos da Hydro ligados a esse template saem com a estrutura errada, ou o template some da lista da Hydro. Não há como desfazer.
+Excluir (grave)
+O template é apagado.
+Os projetos da Hydro ficam sem template, e o PDF e o Word ficam bloqueados ("Template não configurado no projeto"). Não há como desfazer.
+Salvar nome
+Só o nome muda; a estrutura fica igual.
+O relatório sai normal, mas o nome trocado confunde a equipe na hora de escolher o template.
+Duplicar (uso previsto)
+Nada; cria uma cópia para a Leroy.
+Nenhum.
+A falha é a tela deixar os três primeiros botões ativos, a um clique e sem confirmação, justamente quando o template é de outro cliente.
+Como reproduzir:
+No cliente A › Gerenciar templates: crie "Isca".
+Selecione o cliente B › Gerenciar templates › Templates salvos › escolha "Isca (cliente: A)".
+Os botões Salvar nome, Sobrescrever e Excluir ficam ativos.
+Salvar nome muda o original no cliente A.
+Esperado: com template de outro cliente selecionado, só "Duplicar" fica ativo. Renomear, sobrescrever e excluir só no cliente dono. "Sobrescrever" nunca muda o nome nem o cliente, e pede confirmação. Ao trocar de cliente em Relatórios, limpar o template ativo, as seções e o rascunho guardado no navegador, e gravar o rascunho junto com o cliente (em 02 e 03/12 o template e a montagem de um cliente continuaram ativos em outro, e um template novo foi gravado com a estrutura do cliente anterior). Se a ECK quiser templates compartilhados entre clientes, que seja por uma marcação explícita (ex.: "Padrão ECK").
+4. E-mail "Relatório Finalizado" não é enviado (NOVO-76)
+O que acontece: ao publicar um relatório, a tela mostra "Relatório publicado, mas houve falha ao enviar as notificações por e-mail" e nenhum e-mail chega, nem no spam. O console mostra "Erro ao notificar relatório publicado: TypeError: Failed to fetch". Reproduzido em 03 e 07/12.
+Como reproduzir: Relatórios › cliente QA › Avaliado QA › Publicar relatório.
+Esperado: os e-mails "Relatório Finalizado" saem para os destinatários previstos. Antes de publicar, a tela pede confirmação e mostra quem vai receber (NOVO-77).
+5. Isolamento de dados entre clientes — confirmar a correção (D-04)
+O que acontecia (02 e 03/12): usuários Admin Cliente e Visualizador recebiam no navegador projetos, participantes e respostas de outros clientes, e abriam a edição desses projetos pelo endereço direto (ex.: o Admin do cliente QA abria /projects/5mlKXUHWEHZEqjHsULnC/edit, projeto da Wacker). Acontecia nos dois sentidos.
+Situação em 07/12: parece corrigido. Um Admin de outro cliente não recebe mais os projetos do QA, e o endereço direto responde "Você não tem permissão para acessar este projeto".
+O que falta: o console agora mostra 2 erros "Missing or insufficient permissions" (ao aplicar o tema e ao contar respostas). Confirmar que as regras novas não barram leituras legítimas, como a contagem de respostas dos projetos do próprio cliente, e que valem para todos os perfis de cliente e para relatórios acessados pelo endereço direto.
+Tela: como era em 03/12, a edição de um projeto da Wacker aberta pelo Admin do cliente QA (abaixo).
+Etapa 2 — Antes do primeiro cliente
+Estes itens afetam o que o cliente, o RH ou o respondente veem, ou abrem espaço para erro operacional.
+#
+Item
+O que acontece
+Esperado
+6
+Lembrete antes do convite (NOVO-86)
+O lembrete automático saiu em 04/12 para os participantes do projeto "Pendente", que nunca tinham recebido convite. A tela de envio também deixa escolher um lembrete para quem está "Não enviado".
+Lembrete só para quem recebeu convite e está Pendente.
+7
+E-mail de primeiro acesso (D-17, NOVO-18)
+O usuário recém-cadastrado recebe "Redefinição de senha", com o texto "Recebemos uma solicitação para redefinir a senha…". O link vence (ou já tinha vencido) antes de a pessoa abrir: um link de 03/12 às 18:15, nunca clicado, mostrou "expirou ou o link já foi usado" em 04/12. A página de erro é a padrão do Firebase, sem opção de pedir novo link.
+E-mail de boas-vindas, link com validade longa (ex.: 7 dias) e, no login, "primeiro acesso / reenviar link".
+8
+Cadastro de usuário pelo Admin Cliente (D-20, D-18)
+Em Clientes › Usuários do cliente › Adicionar Usuário, o Admin define a senha do outro usuário e escolhe "Administrador" ou "Usuário". Ao salvar, a sessão do Admin passa para o usuário novo, a conta é criada no login sem perfil (papel e cliente), nenhum e-mail sai e nenhuma mensagem aparece. Console: "Function where() called with invalid data. Unsupported field value: undefined".
+Criar usuários pelo servidor (Cloud Function / Admin SDK), gravando o perfil e enviando o e-mail de acesso, ou tirar esse cadastro do Admin Cliente. Informar o que o papel "Administrador" permite.
+10
+Relatório na tela e no Word (NOVO-64/65)
+O código "{{ 'Tipo de gráfico' | translate }}" não apareceu no reteste de 09/12 (corrigido); o seletor de tipo de gráfico continua dentro do relatório. Nos Destaques, o título "Avaliações mais altas" se repete, e o texto diz "com base em todos os avaliadores" para uma coluna sem autoavaliação.
+Tirar o seletor de dentro do relatório; corrigir o título e o texto dos Destaques.
+11
+Envio de convites (NOVO-38/49, 53, 54, 56, E-02)
+A Configuração de Envio da tela de Participantes não mostra os modelos globais ("Nenhum modelo disponível"); só "Disparar Convites" funciona. Esse diálogo abre com todos marcados, oferece qualquer modelo (lembrete, Relatório Finalizado) como convite, envia sem confirmar quantos e-mails saíram e abre também para o perfil Visualizador.
+Modelos globais nas duas telas; só modelos de convite no convite; ninguém pré-marcado; confirmação com a quantidade enviada; Visualizador sem envio de convites.
+12
+Confirmações em ações críticas (NOVO-03/15, C-11, F-02, NOVO-85)
+O pedido pendente mostra 0 adquiridos, então quem aprova não vê a quantidade. A confirmação de cancelar projeto não diz o nome do projeto nem o que acontece com o crédito.
+Confirmação com cliente, quantidade e validade (créditos), destinatários (publicar) e nome e efeito no crédito (cancelar).
+14
+Excluir template em uso (C-07)
+Deixa excluir um template ligado a projeto com relatório publicado, sem aviso. O relatório continua abrindo, mas PDF e Word ficam indisponíveis.
+Bloquear ou avisar quando o template estiver em uso.
+15
+Lembretes (F-06, NOVO-87)
+Não dá para desativar um lembrete cuja data de início já passou ("Revise os campos antes de salvar"). A tela diz que vale só para projetos ativos, mas lista projetos concluídos.
+Desativar sempre permitido; listar só projetos ativos.
+16
+Cadastro de usuário com dois clientes (D-21)
+A lista mostra "2 clientes" para um usuário, mas a tela de edição do Master só marca 1 (o segundo era a Wacker Novembro).
+A edição mostra todos os clientes ligados.
+Telas do item 7: o e-mail que um usuário recém-cadastrado recebe e a página que aparece ao clicar no link depois de alguns dias.
+17. Idiomas: inglês e espanhol (verificar até onde é possível fazer a adaptação)
+O que acontece: a interface do Master está traduzida em boa parte, mas a tradução para justamente onde o cliente e o respondente olham. Testamos todas as telas em inglês (61 achados) e espanhol (58 achados). Nos textos que estão em espanhol, acentos, ¿, ¡ e ñ estão corretos. Os problemas são de cobertura e de estrutura.
+Estrutura (prioridade):
+Relatório: os rótulos de sistema ficam em português nos dois idiomas: grupos de avaliadores (Avaliado(a), Gestor(es), Pares…), siglas da Frequência (A G P S O), legenda dos gráficos, quadrantes da Johari e da Defasagem (Ponto cego, Ponto forte oculto…) e textos explicativos. Títulos fixos traduzidos aparecem duplicados com o português (ex.: Destaques).
+Telas 100% em português nos dois idiomas: "Disparar Convites", "Adicionar Participante" e o editor de formulários (SurveyJS: definir o idioma do editor pelo idioma ativo).
+Mistura de idiomas: o card de créditos do projeto, a tela de Competências, as configurações do documento do relatório, os status dos pedidos ("Aprovado", "Rejeitado"), os contadores ("7 formulários encontrados", "4 resultados") e o chip de status "Em andamento". No espanhol, sobra inglês no menu ("Clients", "Credit Orders"), no Dashboard ("CONSUMED", "Low", "Overdue") e em Participantes ("Participants List", "Send Configuration"); no menu lateral aparece "BEM VINDO!".
+Idioma do respondente: o idioma fica guardado no navegador, não no participante. O cadastro do participante não tem campo de idioma, e os modelos de e-mail padrão só existem em português. Na prática, não dá para garantir que um respondente estrangeiro receba e-mail e tela no idioma dele. Esperado: idioma por participante (ou por projeto), com e-mails e tela do respondente nesse idioma.
+Comportamento: a troca de idioma só vale depois de recarregar a página, e a chave "{{ 'Tipo de gráfico' | translate }}" aparece crua nos dois idiomas.
+Formatos: em inglês, números com ponto decimal de forma consistente (hoje 4,67 e 4.67 no mesmo relatório) e datas no formato do idioma (hoje dd/mm/aaaa, ambíguo para leitor americano); em espanhol, vírgula decimal em todas as seções (Gap e Johari usam ponto) e ano com 4 dígitos no Dashboard ("23/12/26"). Plurais com "(s)" nos dois idiomas ("3 day(s)", "1 día(s)").
+Glossário: hoje o mesmo conceito aparece com nomes diferentes ("Avaliado" = Evaluatee, Evaluated person e Assessed). Abaixo, uma proposta de glossário. A ECK confirma os termos antes das correções, para todas as telas seguirem o mesmo padrão.
+Português
+Inglês
+Espanhol
+Avaliado / Autoavaliação
+Evaluatee / Self-assessment
+Evaluado / Autoevaluación
+Avaliador
+Evaluator
+Evaluador
+Gestor / Par / Subordinado / Outros
+Manager / Peer / Direct report / Others
+Jefe / Par / Colaborador / Otros
+Competência / Formulário / Template de relatório
+Competency / Form / Report template
+Competencia / Formulario / Plantilla de informe
+Projeto / Participante / Convite / Lembrete
+Project / Participant / Invitation / Reminder
+Proyecto / Participante / Invitación / Recordatorio
+Crédito / Pedido de crédito
+Credit / Credit order
+Crédito / Pedido de crédito
+Publicar / Despublicar relatório
+Publish / Unpublish report
+Publicar / Despublicar informe
+Ponto cego / Ponto forte oculto
+Blind spot / Hidden strength
+Punto ciego / Fortaleza oculta
+Ponto forte conhecido / Área de desenvolvimento
+Known strength / Development area
+Fortaleza conocida / Área de desarrollo
+Defasagem / Destaques
+Gap analysis / Highlights
+Análisis de brecha / Destacados
+"?" (não tenho como avaliar)
+N/A – Unable to rate
+N/A – No puedo evaluar
+Definições (menu)
+Settings
+Configuración
+A lista completa de achados por tela (inglês e espanhol), com o texto atual e a sugestão, pode ser enviada à parte. Os textos que o cliente e o respondente veem (relatório, e-mails e tela de resposta) precisam de revisão de um falante nativo antes de uso com cliente estrangeiro.
+Etapa 3 — Adequações
+Não impedem o uso, mas precisam de prazo combinado.
+Área
+Melhoria
+Relatório
+Tabela de Frequência: a linha "Média sem autoavaliação" deve ser um valor único geral (célula sobre todos os grupos), calculado como média das médias dos grupos que têm respondentes, sem contar "Outros = 0,00" quando ninguém respondeu. Valores esperados no teste: Competência A = 3,36; B = 4,47 (NOVO-75). Manter 2 casas decimais.
+Relatório
+Defasagem também por competência, não só por pergunta (NOVO-63); cores distintas para "Avaliado(a)" e "Média sem autoavaliação" (NOVO-66); vírgula decimal em todas as seções (NOVO-67); grupos sem respondentes (Outros, e também Gestor ou Subordinado quando não há) como "—" na linha Média da Frequência, e não 0,00 (NOVO-68); seção de texto vazia oculta (NOVO-69).
+Word
+Hoje a Defasagem não sai (NOVO-71/72). E o Word deve ser editável para o consultor ajustar antes da devolutiva.
+Prévia do formulário
+"Testar questionário" mostra "{{nome_avaliado}}" sem substituir (NOVO-27).
+Telas que abrem no cliente errado
+Lembretes, Adicionar Participante e Relatórios abrem com o primeiro cliente da lista ou restauram outro cliente ao recarregar a página (NOVO-05/07/29/41/42). A mensagem "Relatório restaurado — continue de onde parou" não diz o que foi restaurado nem avisa que nada foi salvo.
+Seletores por cliente
+Os seletores de template do projeto (NOVO-37), de formulário no grupo de competências (NOVO-26) e de usuários no grupo (NOVO-20) listam itens de todos os clientes.
+Créditos
+Mesmo nome para o crédito reservado em Clientes, Pedidos e projeto (hoje "usado" × "reservado"), e coluna de reservados em Pedidos (NOVO-46/50).
+Permissões do Admin Cliente
+PDF negado, embora a tela de Perfis diga que ele exporta (D-06); menu Clientes visível (D-07); edição de projeto concluído pelo endereço direto (D-05).
+Outros
+Template criado não fica selecionado ao fechar o modal (NOVO-16/33; vocês informaram a correção depois de 03/12, ainda não retestamos); data digitada lida como mês/dia no pedido de crédito (D-08); rotas inexistentes em branco (D-10); preenchimento automático de senha no cadastro (D-19); versões diferentes do SurveyJS no console (NOVO-17); 20 erros NG0201 no console ao abrir Templates do cliente (F-03); durante a geração do PDF a tela mostra "Carregando dados..." porque falta a tradução de "Gerando PDF..."; seções Resumo e Gráficos do template vindo com o campo Competências vazio, mesmo com 2 competências ativas, o que deixa o relatório com "Nenhuma competência selecionada" (F-09).
+Textos (português)
+Plurais com "(s)" ("12 seção(ões)", "competência(s)"); "Avaliaçãoopcional"; "3 questãoões"; IDs internos no lugar de nomes; "A gravar"; um só nome para cada conceito (template × modelo × biblioteca; Definições × Configurações × Gestão); e-mails com assinatura única e assunto do convite do avaliador com o nome do avaliado (NOVO-55/57). A lista completa está no nosso registro e pode ser enviada à parte.
+Limpeza de dados de teste (do lado do desenvolvimento)
+☐ Remover os dados de teste do desenvolvimento que aparecem na base

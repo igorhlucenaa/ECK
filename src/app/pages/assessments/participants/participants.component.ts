@@ -218,9 +218,6 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
 
   /** Modelos listados na tela de participantes (sem lembrete — use Lembretes automáticos). */
   get selectableMailTemplates(): MailTemplate[] {
-    if (this.isEmailSendingMode) {
-      return this.mailTemplates;
-    }
     return this.mailTemplates.filter((t) =>
       PARTICIPANT_DISPATCH_EMAIL_TYPES.has(t.emailType)
     );
@@ -826,7 +823,11 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
               const lrs = (linkData['lastReminderSentAt'] as Timestamp).toDate();
               if (!lastReminderAt || lrs > lastReminderAt) lastReminderAt = lrs;
             }
-            if (linkData['creditReserved'] === true && !creditReserved) {
+            if (
+              type === 'avaliado' &&
+              linkData['creditReserved'] === true &&
+              !creditReserved
+            ) {
               creditReserved = true;
             }
           });
@@ -941,24 +942,49 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
       }
 
       const templatesCollection = collection(this.firestore, 'mailTemplates');
-      const templatesQuery = query(
-        templatesCollection,
-        where('clientId', '==', this.filterClient)
+      const [clientSnap, allSnap] = await Promise.all([
+        getDocs(
+          query(templatesCollection, where('clientId', '==', this.filterClient))
+        ),
+        getDocs(templatesCollection),
+      ]);
+
+      const byId = new Map<string, MailTemplate>();
+      clientSnap.docs.forEach((d) => {
+        const data = d.data();
+        byId.set(d.id, {
+          id: d.id,
+          name: data['name'] || 'Sem Nome',
+          content: data['content'] || '',
+          emailType: data['emailType'] || '',
+          subject: data['subject'] || '',
+          clientId: data['clientId'] || '',
+        });
+      });
+      allSnap.docs.forEach((d) => {
+        const data = d.data();
+        const cid = data['clientId'];
+        const isGlobal = cid === undefined || cid === null || cid === '';
+        if (!isGlobal || byId.has(d.id)) {
+          return;
+        }
+        byId.set(d.id, {
+          id: d.id,
+          name: data['name'] || 'Sem Nome',
+          content: data['content'] || '',
+          emailType: data['emailType'] || '',
+          subject: data['subject'] || '',
+          clientId: '',
+        });
+      });
+
+      const allTemplates = [...byId.values()].sort((a, b) =>
+        a.name.localeCompare(b.name, 'pt-BR')
       );
-      const snapshot = await getDocs(templatesQuery);
 
-      const allTemplates = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        name: doc.data()['name'] || 'Sem Nome',
-        content: doc.data()['content'] || '',
-        emailType: doc.data()['emailType'] || '',
-        subject: doc.data()['subject'] || '',
-        clientId: doc.data()['clientId'] || '',
-      }));
-
-      this.mailTemplates = this.isEmailSendingMode
-        ? allTemplates
-        : allTemplates.filter((t) => PARTICIPANT_DISPATCH_EMAIL_TYPES.has(t.emailType));
+      this.mailTemplates = allTemplates.filter((t) =>
+        PARTICIPANT_DISPATCH_EMAIL_TYPES.has(t.emailType)
+      );
 
       if (this.templateFormControl.value) {
         const stillValid = this.mailTemplates.some(
@@ -1374,6 +1400,7 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
         const reserved = await getDocs(query(
           collection(this.firestore, 'participants'),
           where('projectId', '==', this.filterProject),
+          where('type', '==', 'avaliado'),
           where('creditReserved', '==', true),
           where('creditConsumed', '==', false)
         ));

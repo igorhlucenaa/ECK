@@ -21,7 +21,21 @@ export class ProjectService {
    * Não toca client.credits (já debitado no cadastro do avaliado).
    * Idempotente: chamada dupla no mesmo projeto não duplica consumo.
    */
-  async concludeProject(projectId: string, concludedBy: string): Promise<void> {
+  /** Avaliados com crédito reservado e ainda não consumido (para mensagens na UI). */
+  async countReservedEvaluatees(projectId: string): Promise<number> {
+    const reservedEvaluateesSnap = await getDocs(
+      query(
+        collection(this.firestore, 'participants'),
+        where('projectId', '==', projectId),
+        where('type', '==', 'avaliado'),
+        where('creditReserved', '==', true),
+        where('creditConsumed', '==', false)
+      )
+    );
+    return reservedEvaluateesSnap.docs.length;
+  }
+
+  async concludeProject(projectId: string, concludedBy: string): Promise<{ consumed: number }> {
     const projectRef = doc(this.firestore, `projects/${projectId}`);
 
     const projectSnap = await getDoc(projectRef);
@@ -50,6 +64,7 @@ export class ProjectService {
       query(
         collection(this.firestore, 'participants'),
         where('projectId', '==', projectId),
+        where('type', '==', 'avaliado'),
         where('creditReserved', '==', true),
         where('creditConsumed', '==', false)
       )
@@ -58,7 +73,7 @@ export class ProjectService {
     const numToConsume = reservedEvaluateesSnap.docs.length;
 
     // Idempotência: projeto já concluído e sem reservas pendentes → nada a fazer
-    if (isConcluded && numToConsume === 0) return;
+    if (isConcluded && numToConsume === 0) return { consumed: 0 };
 
     // Pré-gera refs de auditoria fora da transação
     const txRefs = reservedEvaluateesSnap.docs.map(() =>
@@ -112,6 +127,8 @@ export class ProjectService {
         });
       }
     });
+
+    return { consumed: numToConsume };
   }
 
   /**
@@ -151,6 +168,7 @@ export class ProjectService {
       query(
         collection(this.firestore, 'participants'),
         where('projectId', '==', projectId),
+        where('type', '==', 'avaliado'),
         where('creditReserved', '==', true),
         where('creditConsumed', '==', false)
       )

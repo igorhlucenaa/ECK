@@ -139,9 +139,29 @@ export class ProjectsListComponent implements OnInit {
   }
 
   async cancelProject(projectId: string): Promise<void> {
+    const project = this.dataSource.data.find((p) => p.id === projectId);
+    const projectName = project?.name || projectId;
+    let reservedCredits = 0;
+    try {
+      reservedCredits = await this.projectService.countReservedEvaluatees(projectId);
+    } catch {
+      reservedCredits = 0;
+    }
+    const creditsLine =
+      reservedCredits === 1
+        ? this.translate.instant('projects.cancel.confirmCreditsOne')
+        : reservedCredits > 1
+          ? this.translate.instant('projects.cancel.confirmCreditsMany', { count: reservedCredits })
+          : this.translate.instant('projects.cancel.confirmCreditsNone');
     const dialogRef = this.dialog.open(ConfirmDialogComponent, {
-      width: '400px',
-      data: { message: this.translate.instant('Tem certeza de que deseja cancelar este projeto? Ele não aparecerá mais no Dashboard.') },
+      width: '440px',
+      data: {
+        type: 'warning',
+        title: this.translate.instant('projects.cancel.confirmTitle'),
+        message: `${this.translate.instant('projects.cancel.confirmBodyNamed', { name: projectName })}\n\n${creditsLine}`,
+        confirmText: this.translate.instant('projects.cancel.confirmAction'),
+        cancelText: this.translate.instant('Cancelar'),
+      },
     });
     dialogRef.afterClosed().subscribe(async (confirmed) => {
       if (!confirmed) return;

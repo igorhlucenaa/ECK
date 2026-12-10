@@ -52,6 +52,17 @@ export class ProjectClientGuard implements CanActivate {
         this.deny();
         return false;
       }
+
+      const isEditRoute = route.routeConfig?.path?.includes('edit');
+      const status = String(snap.data()['status'] || '');
+      if (
+        isEditRoute &&
+        role === 'admin_client' &&
+        (status === 'Concluído' || status === 'concluido')
+      ) {
+        this.deny(this.translate.instant('Projetos concluídos não podem ser editados.'));
+        return false;
+      }
     } catch {
       this.deny();
       return false;

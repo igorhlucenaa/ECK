@@ -22,7 +22,7 @@ export const navItems: NavItem[] = [
         displayName: 'Clientes',
         iconName: 'solar:people-nearby-bold-duotone',
         route: '/clients',
-        role: ['admin_master', 'admin_client'],
+        role: ['admin_master'],
       },
       {
         displayName: 'Pedidos de Crédito',

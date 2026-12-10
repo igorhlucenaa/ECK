@@ -74,11 +74,15 @@
             [placeholder]="'reportTemplates.manage.renamePlaceholder' | translate"
             autocomplete="off">
         </mat-form-field>
+        <p class="rtm-dialog__section-desc rtm-dialog__foreign-hint" *ngIf="selectedId.value && !selectedTemplateMutable">
+          {{ 'reportTemplates.manage.foreignTemplateHint' | translate }}
+        </p>
+
         <button
           mat-stroked-button
           type="button"
           (click)="salvarNomeTemplate()"
-          [disabled]="!nomeRenomear.value?.trim() || busy">
+          [disabled]="!nomeRenomear.value?.trim() || busy || !selectedTemplateMutable">
           <mat-icon>drive_file_rename_outline</mat-icon>
           {{ 'reportTemplates.manage.saveNameButton' | translate }}
         </button>
@@ -131,11 +135,11 @@
           <mat-icon>check</mat-icon>
           {{ 'reportTemplates.manage.selectInEditor' | translate }}
         </button>
-        <button mat-flat-button class="btn-pc-template" type="button" (click)="atualizarTemplate()" [disabled]="busy">
+        <button mat-flat-button class="btn-pc-template" type="button" (click)="atualizarTemplate()" [disabled]="busy || !selectedTemplateMutable">
           <mat-icon>sync</mat-icon>
           {{ 'reportTemplates.manage.overwriteWithEditor' | translate }}
         </button>
-        <button mat-stroked-button class="btn-pc-danger" type="button" (click)="excluirTemplate()" [disabled]="busy">
+        <button mat-stroked-button class="btn-pc-danger" type="button" (click)="excluirTemplate()" [disabled]="busy || !selectedTemplateMutable">
           <mat-icon>delete_outline</mat-icon>
           {{ 'reportTemplates.manage.delete' | translate }}
         </button>

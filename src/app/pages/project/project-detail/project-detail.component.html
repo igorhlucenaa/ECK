@@ -117,6 +117,28 @@
         </div>
       </div>
 
+      <div class="form-card project-credits-card" *ngIf="isEditMode && currentUserRole !== 'viewer'">
+        <div class="form-card-header">
+          <div class="form-card-icon form-card-icon--amber">
+            <mat-icon>toll</mat-icon>
+          </div>
+          <div>
+            <h3 class="form-card-title">{{ 'projects.credits.panelTitle' | translate }}</h3>
+            <p class="form-card-subtitle">{{ 'projects.credits.panelSubtitle' | translate }}</p>
+          </div>
+        </div>
+        <div class="form-card-body project-credits-card__grid">
+          <div class="project-credits-stat project-credits-stat--reserved">
+            <span class="project-credits-stat__value">{{ projectCreditsReserved }}</span>
+            <span class="project-credits-stat__label">{{ 'Reservados' | translate }}</span>
+          </div>
+          <div class="project-credits-stat project-credits-stat--consumed">
+            <span class="project-credits-stat__value">{{ projectCreditsConsumed }}</span>
+            <span class="project-credits-stat__label">{{ 'Consumidos' | translate }}</span>
+          </div>
+        </div>
+      </div>
+
       <!-- Card: Grupos de Usuários -->
       <div class="form-card">
         <div class="form-card-header">

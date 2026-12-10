@@ -1,4 +1,4 @@
-import { onRequest } from 'firebase-functions/v2/https';
+import { onRequest, onCall, HttpsError } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
 import * as nodemailer from 'nodemailer';
 import { defineString } from 'firebase-functions/params';
@@ -130,8 +130,8 @@ function renderTemplateToHtml(
 }
 
 function getEmailCredentials(): { emailUser: string; emailPass: string } {
-  const emailUser = EMAIL_USER_PARAM.value();
-  const emailPass = EMAIL_PASS_PARAM.value();
+  const emailUser = EMAIL_USER_PARAM.value() || process.env.EMAIL_USER || '';
+  const emailPass = EMAIL_PASS_PARAM.value() || process.env.EMAIL_PASS || '';
   if (!emailUser || !emailPass) {
     throw new Error('Credenciais de e-mail nao configuradas.');
   }
@@ -356,8 +356,16 @@ export async function processReportReleasedNotifications(input: {
     participantCategory: 'Avaliado',
   };
 
-  const { emailUser, emailPass } = getEmailCredentials();
-  const transporter = getTransporter(emailUser, emailPass);
+  let emailUser = '';
+  let transporter: nodemailer.Transporter | null = null;
+  try {
+    const credentials = getEmailCredentials();
+    emailUser = credentials.emailUser;
+    transporter = getTransporter(credentials.emailUser, credentials.emailPass);
+  } catch (credentialError) {
+    const err = credentialError as Error;
+    errors.push(err.message || 'Credenciais de e-mail nao configuradas.');
+  }
 
   const participantTemplate = await findMailTemplateByType(input.clientId, 'relatorioFinalizado');
   const teamTemplate = await findMailTemplateByType(input.clientId, 'relatorioFinalizadoEquipe');
@@ -367,6 +375,9 @@ export async function processReportReleasedNotifications(input: {
 
   if (participantTemplate && input.participantId) {
     try {
+      if (!transporter) {
+        errors.push('E-mail nao enviado ao avaliado: SMTP nao configurado.');
+      } else {
       const participantDoc = await db.collection('participants').doc(input.participantId).get();
       if (participantDoc.exists) {
         const participantData = participantDoc.data() || {};
@@ -391,6 +402,7 @@ export async function processReportReleasedNotifications(input: {
           }
         }
       }
+      }
     } catch (error) {
       const err = error as Error;
       errors.push(`Erro ao notificar avaliado: ${err.message || 'Erro desconhecido'}`);
@@ -399,6 +411,9 @@ export async function processReportReleasedNotifications(input: {
 
   if (teamTemplate && resolvedProjectId) {
     try {
+      if (!transporter) {
+        errors.push('E-mail nao enviado à equipe: SMTP nao configurado.');
+      } else {
       const projectUsers = await loadProjectUsers(resolvedProjectId);
       for (const user of projectUsers) {
         try {
@@ -415,6 +430,7 @@ export async function processReportReleasedNotifications(input: {
           const err = error as Error;
           errors.push(`Erro ao notificar ${user.email}: ${err.message || 'Erro desconhecido'}`);
         }
+      }
       }
     } catch (error) {
       const err = error as Error;
@@ -445,6 +461,47 @@ export async function processReportReleasedNotifications(input: {
     missingTemplates,
   };
 }
+
+/** Callable — evita falhas de CORS do fetch no browser. */
+export const notifyReportReleasedCallable = onCall(
+  { region: 'us-central1', invoker: 'public' },
+  async (request) => {
+    if (!request.auth?.uid) {
+      throw new HttpsError('unauthenticated', 'Login necessário.');
+    }
+    const data = (request.data || {}) as Record<string, unknown>;
+    const clientId = normalizeOptionalString(data.clientId);
+    const assessmentId = normalizeOptionalString(data.assessmentId);
+    const avaliadoName = normalizeOptionalString(data.avaliadoName);
+    const snapshotId = normalizeOptionalString(data.snapshotId);
+    if (!clientId || !assessmentId || !avaliadoName || !snapshotId) {
+      throw new HttpsError(
+        'invalid-argument',
+        'Campos obrigatórios: clientId, assessmentId, avaliadoName, snapshotId.'
+      );
+    }
+    try {
+      return await processReportReleasedNotifications({
+        clientId,
+        assessmentId,
+        avaliadoName,
+        projectId: normalizeOptionalString(data.projectId),
+        participantId: normalizeOptionalString(data.participantId),
+        snapshotId,
+      });
+    } catch (error) {
+      const err = error as Error;
+      console.error('notifyReportReleasedCallable:', err);
+      return {
+        success: false,
+        participantSent: false,
+        teamSent: 0,
+        errors: [err.message || 'Erro ao notificar relatório publicado.'],
+        missingTemplates: [],
+      };
+    }
+  }
+);
 
 export const notifyReportReleased = onRequest(
   {

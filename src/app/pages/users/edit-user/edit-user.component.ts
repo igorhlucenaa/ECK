@@ -190,6 +190,30 @@ export class EditUserComponent implements OnInit {
     } catch (e) { console.error('Erro ao carregar grupos:', e); }
   }
 
+  /** Garante nomes na lista quando o usuário tem clientes além do escopo inicial (D-21). */
+  private async ensureClientsInOptions(clientIds: string[]): Promise<void> {
+    const missing = clientIds.filter((id) => id && !this.clients.some((c) => c.id === id));
+    if (!missing.length) return;
+
+    const loaded = await Promise.all(
+      missing.map(async (id) => {
+        try {
+          const snap = await getDoc(doc(this.firestore, `clients/${id}`));
+          if (!snap.exists()) return null;
+          return { id, name: (snap.data() as Record<string, unknown>)['companyName'] as string || id };
+        } catch {
+          return { id, name: id };
+        }
+      })
+    );
+    loaded.filter(Boolean).forEach((c) => {
+      if (c && !this.clients.some((x) => x.id === c.id)) {
+        this.clients.push(c);
+      }
+    });
+    this.clients.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }
+
   private async loadAll(): Promise<void> {
     try {
       const currentRole = await this.authService.getCurrentUserRole();
@@ -221,6 +245,8 @@ export class EditUserComponent implements OnInit {
 
       const existingClients: string[] = Array.isArray(data['clients'])
         ? data['clients'] : data['client'] ? [data['client']] : [];
+
+      await this.ensureClientsInOptions(existingClients);
 
       this.userForm.patchValue({
         name: data['name'] || '',
@@ -290,7 +316,9 @@ export class EditUserComponent implements OnInit {
           ...added.map(gId => updateDoc(doc(this.firestore, 'userGroups', gId), { userIds: arrayUnion(this.userId) })),
         ]);
       } else {
-        updateData.clients = clients || [];
+        const clientIds: string[] = Array.isArray(clients) ? clients.filter(Boolean) : [];
+        updateData.clients = clientIds;
+        updateData.client = clientIds[0] || '';
       }
 
       await updateDoc(doc(this.firestore, `users/${this.userId}`), updateData);

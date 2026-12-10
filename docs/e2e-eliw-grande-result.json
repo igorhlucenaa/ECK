@@ -1,0 +1,36 @@
+{
+  "base": "https://eck360.web.app",
+  "projectId": "",
+  "clientId": "2vojkw8f4YkpzhcA93Gn",
+  "log": [
+    [
+      "PROJETO-ELIW",
+      false,
+      ""
+    ],
+    [
+      "SECOES",
+      true,
+      "29"
+    ],
+    [
+      "PREVIEW",
+      true,
+      "chars=10068 ms=120004"
+    ],
+    [
+      "PDF",
+      false,
+      "0 bytes 600015ms"
+    ],
+    [
+      "DOCX",
+      false,
+      "0 bytes"
+    ]
+  ],
+  "consoleErrors": [
+    "ERROR $n: NG0201\n    at rl (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:232688)\n    at Sd (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:254756)\n    at Uc (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:254954)\n    at Dd (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:255391)\n    at Object.ti (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:283068)\n    at En.ɵfac [as factory] (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:751954)\n    at Rd (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:257037)\n    at Bv (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:285764)\n    at ct (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:285859)\n    at Object.Ry (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:335724)",
+    "ERROR $n: NG0201\n    at rl (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:232688)\n    at Sd (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:254756)\n    at Uc (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:254954)\n    at Dd (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:255391)\n    at Object.ti (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:283068)\n    at En.ɵfac [as factory] (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:751954)\n    at Rd (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:257037)\n    at Bv (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:285764)\n    at ct (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:285859)\n    at Object.Ry (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:335724)"
+  ]
+}

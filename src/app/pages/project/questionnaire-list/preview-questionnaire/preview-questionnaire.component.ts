@@ -45,9 +45,24 @@ export class QuestionnairePreviewComponent implements OnInit {
       if (docSnap.exists()) {
         const data = docSnap.data();
         this.questionnaireName = data['name'];
-        this.questionnaireContent = this.sanitizer.bypassSecurityTrustHtml(
-          data['content']
-        );
+        const rawHtml = String(data['content'] || '');
+        const sampleVars: Record<string, string> = {
+          nome_avaliado: 'Maria Silva (exemplo)',
+          nome_projeto: 'Projeto exemplo',
+          nome_participante: 'João Avaliador (exemplo)',
+          categoria: 'Gestor',
+        };
+        let html = rawHtml;
+        for (const [key, value] of Object.entries(sampleVars)) {
+          const patterns = [
+            new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'gi'),
+            new RegExp(`\\$%${key.toUpperCase()}\\$%`, 'gi'),
+          ];
+          patterns.forEach((re) => {
+            html = html.replace(re, value);
+          });
+        }
+        this.questionnaireContent = this.sanitizer.bypassSecurityTrustHtml(html);
       }
     } catch (error) {
       console.error('Erro ao carregar questionário:', error);

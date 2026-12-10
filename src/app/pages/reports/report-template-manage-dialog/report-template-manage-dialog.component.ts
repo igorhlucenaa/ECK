@@ -6,10 +6,19 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../../material.module';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ConfirmDialogService } from '../../../shared/confirm-dialog/confirm-dialog.service';
-import { stripReportTemplateOptionSuffix } from '../../../utils/report-templates.util';
+import {
+  ReportTemplateScope,
+  stripReportTemplateOptionSuffix,
+} from '../../../utils/report-templates.util';
+
+export interface ReportTemplateManageOption {
+  id: string;
+  name: string;
+  scope: ReportTemplateScope;
+}
 
 export interface ReportTemplateManageDialogData {
-  templates: { id: string; name: string }[];
+  templates: ReportTemplateManageOption[];
   /** Cliente escolhido no topo da tela de Relatórios (destino da cópia). */
   targetClientName?: string;
   /** Admin master vê templates de todos os clientes só neste modal. */
@@ -18,7 +27,7 @@ export interface ReportTemplateManageDialogData {
   onCreate: (name: string) => Promise<string | null>;
   onDuplicate: (sourceId: string, name: string) => Promise<string | null>;
   onRename: (id: string, name: string) => Promise<boolean>;
-  onListRefresh: () => Promise<{ id: string; name: string }[]>;
+  onListRefresh: () => Promise<ReportTemplateManageOption[]>;
   onUpdate: (id: string) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }
@@ -78,10 +87,11 @@ export class ReportTemplateManageDialogComponent implements OnInit, OnDestroy {
         this.lastSelectedId = '';
         return;
       }
-      const label = this.data.templates.find((t) => t.id === id)?.name ?? '';
+      const row = this.data.templates.find((t) => t.id === id);
+      const label = row?.name ?? '';
       const base = stripReportTemplateOptionSuffix(label);
       this.duplicateBaseName = base;
-      const fromOtherClient = /\((client|cliente):/i.test(label);
+      const fromOtherClient = row?.scope !== 'client';
       this.duplicatePanelExpanded = fromOtherClient;
       if (fromOtherClient) {
         this.dialogMode = 'manage';
@@ -101,6 +111,13 @@ export class ReportTemplateManageDialogComponent implements OnInit, OnDestroy {
 
   get selectedTemplateName(): string {
     return this.data.templates.find(t => t.id === this.selectedId.value)?.name || '';
+  }
+
+  /** Só templates do cliente ativo podem ser renomeados / sobrescritos / excluídos. */
+  get selectedTemplateMutable(): boolean {
+    const id = this.selectedId.value;
+    if (!id) return false;
+    return this.data.templates.find((t) => t.id === id)?.scope === 'client';
   }
 
   usarSugestaoDuplicata(): void {

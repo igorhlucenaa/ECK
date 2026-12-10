@@ -92,6 +92,7 @@ import {
   stripReportTemplateOptionSuffix,
 } from '../../utils/report-templates.util';
 import { query, where } from '@angular/fire/firestore';
+import { documentId } from 'firebase/firestore';
 import { JohariWindowChartComponent, JohariWindowData } from './charts/johari-window-chart/johari-window-chart.component';
 import { JOHARI_THRESHOLD } from './charts/johari-window-chart/johari-window.utils';
 import {
@@ -118,6 +119,7 @@ import {
   ReportTemplateManageDialogData,
 } from './report-template-manage-dialog/report-template-manage-dialog.component';
 import { ConfirmDialogService } from '../../shared/confirm-dialog/confirm-dialog.service';
+import { UserAdminService } from '../../services/user-admin.service';
 import { environment } from 'src/enviroments/environment';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
@@ -825,6 +827,10 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   exportingProgressIndeterminate = false;
   /** Exportação automática vinda de Projetos (query exportAction). */
   private isAutomatedProjectExportFlow = false;
+  /**
+   * Export PDF/DOCX/etc. a partir de Projetos (returnTo=projects): não persistir assistente em sessionStorage.
+   */
+  private ephemeralProjectExportSession = false;
   /** Cobre a tela de Relatórios com loading único (sem wizard/etapas visíveis). */
   reportsHeadlessExportActive = false;
   headlessExportMessage = '';
@@ -1013,6 +1019,22 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   get canExportFormattedReport(): boolean {
     return this.projectHasLinkedTemplate !== false;
+  }
+
+  /** DOCX NOVO-64: tipo de gráfico só na aba Montar, não na visualização do relatório. */
+  get allowChartTypeEditInPreview(): boolean {
+    return false;
+  }
+
+  /** Evita título/intro duplicados quando o texto da seção já descreve Destaques (NOVO-65). */
+  destaquesSubsectionNeedsBuiltinIntro(secao: { texto?: string }, kind: 'altas' | 'baixas'): boolean {
+    const plain = String(secao?.texto || '')
+      .replace(/<[^>]+>/g, ' ')
+      .toLowerCase();
+    if (kind === 'altas') {
+      return !plain.includes('avaliações mais altas') && !plain.includes('avaliacoes mais altas');
+    }
+    return !plain.includes('avaliações mais baixas') && !plain.includes('avaliacoes mais baixas');
   }
 
   get showProjectTemplateSetupWarning(): boolean {
@@ -1330,7 +1352,8 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     private competencyQuestionsService: CompetencyQuestionsService,
     private dialog: MatDialog,
     private clientExportService: ReportClientExportService,
-    private docxExportService: DocxExportService
+    private docxExportService: DocxExportService,
+    private userAdminService: UserAdminService
   ) {
     this.dummyForm = this.fb.group({
       relatorioFormArray: this.fb.array([])
@@ -1621,6 +1644,10 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
           !!exportAction &&
           exportAction !== 'openReports';
 
+        if (hasProjectExport) {
+          this.ephemeralProjectExportSession = true;
+        }
+
         if (
           hasProjectExport &&
           exportAction &&
@@ -1689,7 +1716,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
             if (exportAction && exportAction !== 'openReports') {
               await this.executeProjectExportAction(exportAction);
             } else if (exportAction === 'openReports') {
-              this.selectedTabIndex = 0;
+              this.selectedTabIndex = 1;
               this.selectedAvaliado = '';
               this.avaliadoControl.setValue('', { emitEvent: false });
               this.invalidateCache();
@@ -1895,7 +1922,11 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.persistReportsWizardSession();
+    if (this.ephemeralProjectExportSession) {
+      this.clearReportsWizardSessionStorage();
+    } else {
+      this.persistReportsWizardSession();
+    }
     this.destroy$.next();
     this.destroy$.complete();
     this.reportsHeadlessExportActive = false;
@@ -1903,8 +1934,20 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.loadingService.reset(); // garantir que overlay seja limpo ao sair da página
   }
 
+  private clearReportsWizardSessionStorage(): void {
+    try {
+      sessionStorage.removeItem(ReportsComponent.REPORTS_WIZARD_SESSION_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+
   /** Salva cliente/formulário/projeto/aba para restaurar ao reabrir Relatórios pelo menu. */
   private persistReportsWizardSession(): void {
+    if (this.ephemeralProjectExportSession || this.isAutomatedProjectExportFlow) {
+      this.clearReportsWizardSessionStorage();
+      return;
+    }
     try {
       const clientId = this.filterClientControl.value || this.selectedClientId || '';
       const hasContext =
@@ -2331,7 +2374,14 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     const results: any[] = [];
+    const heavyResultsLoad = resultsSnap.docs.length >= 12;
+    let resultsLoopIndex = 0;
     for (const resultDoc of resultsSnap.docs) {
+      resultsLoopIndex += 1;
+      if (heavyResultsLoad && resultsLoopIndex % 4 === 0) {
+        await this.yieldToMainThread();
+        if (this.isFilterContextStale(expectedGeneration)) return;
+      }
       const resultData = resultDoc.data();
       this.debugLog('Resultado individual:', resultData);
       this.debugLog('Estrutura completa do resultData:', {
@@ -2589,8 +2639,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.invalidateCache();
 
     if (this.selectedTabIndex === 2) {
-      await this.applyBlockedParticipantsFilter();
-      this.prewarmPreviewCache();
+      void this.applyBlockedParticipantsFilter().then(() => this.prewarmPreviewCache());
     }
 
           // Debug: Verificar dados no modo individual
@@ -2640,6 +2689,9 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     console.log('  - DynamicColumns length:', this.dynamicColumns.length);
     console.log('  - QuestionMap keys:', Object.keys(this.questionMap).length);
     console.log('  - QuestionMap values:', Object.values(this.questionMap));
+
+    this.fillCompetenciasInReportSections();
+    await this.calcularMediasPorCompetencia();
 
     } catch (error) {
       console.error('Erro ao carregar dados da avaliação:', error);
@@ -2827,51 +2879,16 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.getCachedCalculation(cacheKey, () => this.getDadosGraficoPorCompetencia(competencia));
   }
 
+  /** Evita trabalho obsoleto quando o usuário troca avaliação/cliente rápido. */
+  private prewarmPreviewToken = 0;
+
+  /** Aquecimento assíncrono (com yields) — não bloqueia a UI em relatórios grandes. */
   private prewarmPreviewCache(): void {
     if (!this.dataSource.length) return;
-
-    this.getSecoesVisiveisOrdenadas();
-    this.getContagemRespondentesCached();
-
-    this.getSecoesVisiveisOrdenadas().forEach((secao, i) => {
-      switch (secao.tipo) {
-        case 'destaques':
-          this.getDestaquesAltasCached(secao);
-          this.getDestaquesBaixasCached(secao);
-          break;
-        case 'tabela':
-          this.getCompetenciasSelecionadasParaTabela().forEach(c => this.getTabelaCompetencia(c));
-          break;
-        case 'tabela_detalhada':
-          this.getCompetenciasParaSecaoCached(secao).forEach(c => this.getTabelaCompetencia(c));
-          break;
-        case 'competencia_detalhada':
-          this.getCompetenciasParaSecaoCached(secao).forEach(c => {
-            this.getTabelaCompetencia(c);
-            this.getDadosGraficoCompetenciaCached(c);
-          });
-          break;
-        case 'graficos':
-          this.getCompetenciasGraficosCached(secao).forEach(c => {
-            this.getCompetenciaBarraComparativaData(c);
-            this.getCompetenciaPieData(c);
-            this.getCompetenciaStackedData(c);
-          });
-          if (this.getTipoGraficoControl(i)?.value === 'janela_johari') {
-            this.getJohariWindowDataCached(secao);
-          }
-          break;
-        case 'resumo':
-          this.getResumoMedias();
-          this.getResumoMediasPorCompetencia();
-          break;
-        case 'grafico_defasagem':
-        case 'janela_johari':
-          this.getCompetenciasParaSecaoCached(secao);
-          this.getJohariWindowDataCached(secao);
-          break;
-        default:
-          break;
+    const token = ++this.prewarmPreviewToken;
+    void this.prewarmPreviewCacheForExport().then(() => {
+      if (token === this.prewarmPreviewToken) {
+        this.cdr.markForCheck();
       }
     });
   }
@@ -2885,6 +2902,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     await this.yieldToMainThread();
 
     const secoes = this.getSecoesVisiveisOrdenadas();
+    const heavyReport = this.competencias.length >= 12;
     for (let i = 0; i < secoes.length; i++) {
       const secao = secoes[i];
       switch (secao.tipo) {
@@ -2893,23 +2911,31 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
           this.getDestaquesBaixasCached(secao);
           break;
         case 'tabela':
-          this.getCompetenciasSelecionadasParaTabela().forEach(c => this.getTabelaCompetencia(c));
+          for (const c of this.getCompetenciasSelecionadasParaTabela()) {
+            this.getTabelaCompetencia(c);
+            if (heavyReport) await this.yieldToMainThread();
+          }
           break;
         case 'tabela_detalhada':
-          this.getCompetenciasParaSecaoCached(secao).forEach(c => this.getTabelaCompetencia(c));
+          for (const c of this.getCompetenciasParaSecaoCached(secao)) {
+            this.getTabelaCompetencia(c);
+            if (heavyReport) await this.yieldToMainThread();
+          }
           break;
         case 'competencia_detalhada':
-          this.getCompetenciasParaSecaoCached(secao).forEach(c => {
+          for (const c of this.getCompetenciasParaSecaoCached(secao)) {
             this.getTabelaCompetencia(c);
             this.getDadosGraficoCompetenciaCached(c);
-          });
+            if (heavyReport) await this.yieldToMainThread();
+          }
           break;
         case 'graficos':
-          this.getCompetenciasGraficosCached(secao).forEach(c => {
+          for (const c of this.getCompetenciasGraficosCached(secao)) {
             this.getCompetenciaBarraComparativaData(c);
             this.getCompetenciaPieData(c);
             this.getCompetenciaStackedData(c);
-          });
+            if (heavyReport) await this.yieldToMainThread();
+          }
           if (this.getTipoGraficoControl(i)?.value === 'janela_johari') {
             this.getJohariWindowDataCached(secao);
           }
@@ -2919,6 +2945,12 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
           this.getResumoMediasPorCompetencia();
           break;
         case 'grafico_defasagem':
+          this.prepareGapChartData();
+          for (const c of this.getCompetenciasParaSecaoCached(secao)) {
+            this.getGapChartDataForCompetency(c.id);
+            if (heavyReport) await this.yieldToMainThread();
+          }
+          break;
         case 'janela_johari':
           this.getCompetenciasParaSecaoCached(secao);
           this.getJohariWindowDataCached(secao);
@@ -2926,7 +2958,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
         default:
           break;
       }
-      if (i % 2 === 1) {
+      if (heavyReport || i % 2 === 1) {
         await this.yieldToMainThread();
       }
     }
@@ -4752,7 +4784,19 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     #report-preview > .report-section {
       width: 100% !important;
-      max-width: none !important;
+      max-width: 100% !important;
+      overflow-x: hidden !important;
+    }
+    #report-preview table {
+      width: 100% !important;
+      max-width: 100% !important;
+      table-layout: fixed !important;
+      word-wrap: break-word !important;
+    }
+    #report-preview .rp-freq-table-wrap,
+    #report-preview .tabela-resumo-medias {
+      overflow-x: hidden !important;
+      max-width: 100% !important;
     }
     .report-section {
       break-inside: auto !important;
@@ -6124,7 +6168,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Lista para selects do fluxo de relatório (e opcionalmente gerenciamento admin). */
   private async fetchSavedTemplateOptions(options?: {
     includeAllClients?: boolean;
-  }): Promise<{ id: string; name: string }[]> {
+  }): Promise<{ id: string; name: string; scope: import('../../utils/report-templates.util').ReportTemplateScope }[]> {
     const clientId = this.getReportClientId();
     if (!clientId) {
       return [];
@@ -6153,8 +6197,47 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     };
     return items.map((item) => ({
       id: item.id,
+      scope: item.scope,
       name: formatReportTemplateOptionLabel(item, labels),
     }));
+  }
+
+  /** Bloqueia alterar/excluir template de outro cliente ou global neste fluxo. */
+  private async assertTemplateOwnedByActiveClient(templateId: string): Promise<boolean> {
+    const clientId = this.getReportClientId();
+    if (!clientId) {
+      this.snackBar.open(this.t('Selecione um cliente antes de salvar o template.'), this.t('Fechar'), {
+        duration: 3000,
+      });
+      return false;
+    }
+    try {
+      const snap = await getDoc(doc(this.firestore, 'reportTemplates', templateId));
+      if (!snap.exists()) {
+        this.snackBar.open(this.t('Template não encontrado.'), this.t('Fechar'), { duration: 3500 });
+        return false;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const rawOwner = data['clientId'];
+      const ownerId = typeof rawOwner === 'string' ? rawOwner.trim() : '';
+      if (!ownerId || ownerId !== clientId) {
+        this.snackBar.open(this.t('reportTemplates.manage.foreignTemplateBlocked'), this.t('Fechar'), {
+          duration: 5000,
+        });
+        return false;
+      }
+      return true;
+    } catch (e) {
+      console.error('assertTemplateOwnedByActiveClient', e);
+      return false;
+    }
+  }
+
+  private async countProjectsUsingReportTemplate(templateId: string): Promise<number> {
+    const snap = await getDocs(
+      query(collection(this.firestore, 'projects'), where('reportTemplateId', '==', templateId))
+    );
+    return snap.size;
   }
 
   // Carregar lista de templates salvos
@@ -6209,6 +6292,9 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       this.snackBar.open(this.t('Por favor, dê um nome ao template.'), this.t('Fechar'), { duration: 3000 });
       return false;
     }
+    if (!(await this.assertTemplateOwnedByActiveClient(id))) {
+      return false;
+    }
     try {
       await updateDoc(doc(this.firestore, 'reportTemplates', id), {
         nome: nomeTrim,
@@ -6257,6 +6343,18 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private async excluirTemplatePorId(id: string): Promise<boolean> {
+    if (!(await this.assertTemplateOwnedByActiveClient(id))) {
+      return false;
+    }
+    const inUse = await this.countProjectsUsingReportTemplate(id);
+    if (inUse > 0) {
+      this.snackBar.open(
+        this.t('reportTemplates.manage.deleteInUseBlocked').replace('{{count}}', String(inUse)),
+        this.t('Fechar'),
+        { duration: 6000 }
+      );
+      return false;
+    }
     try {
       await deleteDoc(doc(this.firestore, 'reportTemplates', id));
       this.snackBar.open(this.t('Template excluído com sucesso!'), this.t('Fechar'), { duration: 3000 });
@@ -6529,6 +6627,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
 
       this.atualizarFormArrayComConfiguracao();
       this.atualizarPerguntasBloqueadas();
+      this.fillCompetenciasInReportSections();
       this.invalidateCache();
       this.appliedTemplateId = this.selectedTemplateId.value;
       this.builderHasUnsavedChanges = false;
@@ -7566,12 +7665,25 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       ...sec,
       competenciasIds: []
     }));
+    const templateId = this.selectedTemplateId.value as string;
+    if (!(await this.assertTemplateOwnedByActiveClient(templateId))) {
+      return false;
+    }
+    const overwriteConfirmed = await this.confirmDialog.confirm({
+      type: 'warning',
+      title: this.t('reportTemplates.manage.overwriteConfirmTitle'),
+      message: this.t('reportTemplates.manage.overwriteConfirmMessage').replace('{{name}}', nomeTemplate),
+      confirmText: this.t('reportTemplates.manage.overwriteWithEditor'),
+      cancelText: this.t('Cancelar'),
+    });
+    if (!overwriteConfirmed) {
+      return false;
+    }
     const templateData = {
       nome: nomeTemplate,
-      clientId,
       configuracao: configuracaoSemCompetencias,
       documentoConfig: sanitize(this.documentoConfig),
-      atualizadoEm: new Date()
+      atualizadoEm: new Date(),
     };
     try {
       await setDoc(templateRef, templateData, { merge: true });
@@ -8005,6 +8117,11 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async onFilterClientChange(): Promise<void> {
+    try {
+      sessionStorage.removeItem(ReportsComponent.REPORTS_WIZARD_SESSION_KEY);
+    } catch {
+      /* ignorar */
+    }
     const loadGeneration = this.filterContextGeneration;
     const clientId = this.filterClientControl.value;
     this.clientTemplateLibraryMode = false;
@@ -8369,13 +8486,34 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   private fillCompetenciasInReportSections(): void {
     if (!this.competencias.length) return;
     const compIds = this.competencias.map(c => c.id);
+    const tiposComCompetencias = [
+      'resumo',
+      'graficos',
+      'tabela',
+      'tabela_detalhada',
+      'grafico_defasagem',
+      'competencia_detalhada',
+      'janela_johari',
+      'perguntas_abertas',
+    ];
     this.relatorioConfiguracao.forEach(sec => {
-      if (['resumo', 'graficos', 'tabela', 'tabela_detalhada', 'grafico_defasagem', 'competencia_detalhada'].includes(sec.tipo)) {
+      if (!tiposComCompetencias.includes(sec.tipo)) return;
+      const current = sec.competenciasIds || [];
+      if (current.length === 0) {
         sec.competenciasIds = [...compIds];
       }
     });
     this.atualizarFormArrayComConfiguracao();
     this.invalidateCache();
+  }
+
+  /** NOVO-69: oculta blocos de texto vazio na pré-visualização. */
+  secaoRichTextHasContent(secao: { texto?: string }): boolean {
+    const plain = String(secao?.texto || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .trim();
+    return plain.length > 0;
   }
 
   /** Executa exportação solicitada pelo modal de projetos (query param exportAction). */
@@ -8481,12 +8619,17 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       this.isAutomatedProjectExportFlow = false;
       this.stopExportWait();
       if (shouldReturnToProjects) {
+        this.clearReportsWizardSessionStorage();
         this.headlessExportMessage = this.t('reports.export.returningToProjects');
         this.cdr.markForCheck();
         this.returnToProjectsIfRequested();
       } else {
         this.reportsHeadlessExportActive = false;
         this.headlessExportMessage = '';
+        if (this.ephemeralProjectExportSession) {
+          this.clearReportsWizardSessionStorage();
+          this.ephemeralProjectExportSession = false;
+        }
       }
       this.cdr.markForCheck();
     }
@@ -8499,6 +8642,8 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     setTimeout(() => {
       this.reportsHeadlessExportActive = false;
       this.headlessExportMessage = '';
+      this.clearReportsWizardSessionStorage();
+      this.ephemeralProjectExportSession = false;
       this.clearProjectExportQueryParams();
       void this.router.navigate(['/projects']);
     }, 1200);
@@ -8705,6 +8850,110 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     return participant?.participanteId || null;
   }
 
+  private isValidPublishEmail(email: string): boolean {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  }
+
+  private async loadProjectUsersForReleasePreview(
+    projectId: string
+  ): Promise<Array<{ email: string; name: string }>> {
+    const projectSnap = await getDoc(doc(this.firestore, 'projects', projectId));
+    if (!projectSnap.exists()) {
+      return [];
+    }
+    const projectData = projectSnap.data();
+    const clientId = String(projectData['clientId'] || '').trim();
+    const groupIds: string[] = Array.isArray(projectData['groupIds'])
+      ? projectData['groupIds'].filter((id: unknown) => typeof id === 'string' && id.trim())
+      : [];
+    if (!groupIds.length) {
+      return [];
+    }
+
+    const userIds = new Set<string>();
+    for (let i = 0; i < groupIds.length; i += 10) {
+      const chunk = groupIds.slice(i, i + 10);
+      const groupsSnap = await getDocs(
+        query(collection(this.firestore, 'userGroups'), where(documentId(), 'in', chunk))
+      );
+      groupsSnap.docs.forEach((groupDoc) => {
+        const ids = groupDoc.data()['userIds'];
+        if (Array.isArray(ids)) {
+          ids.forEach((id: unknown) => {
+            if (typeof id === 'string' && id.trim()) {
+              userIds.add(id);
+            }
+          });
+        }
+      });
+    }
+
+    const results: Array<{ email: string; name: string }> = [];
+    const userIdArr = Array.from(userIds);
+    for (let i = 0; i < userIdArr.length; i += 10) {
+      const chunk = userIdArr.slice(i, i + 10);
+      const usersSnap = await getDocs(
+        query(collection(this.firestore, 'users'), where(documentId(), 'in', chunk))
+      );
+      usersSnap.docs.forEach((userDoc) => {
+        const data = userDoc.data();
+        if (data['blocked'] === true) {
+          return;
+        }
+        const email = String(data['email'] || '').trim();
+        if (!email || !this.isValidPublishEmail(email)) {
+          return;
+        }
+        const legacyClient = String(data['client'] || '').trim();
+        const clientsArr: string[] = Array.isArray(data['clients']) ? data['clients'] : [];
+        if (clientId && legacyClient !== clientId && !clientsArr.includes(clientId)) {
+          return;
+        }
+        const name = [data['name'], data['surname']].filter(Boolean).join(' ').trim() || email;
+        results.push({ email, name });
+      });
+    }
+    return results;
+  }
+
+  private async describeReportPublishRecipients(
+    clientId: string,
+    projectId: string | null,
+    participantId: string | null,
+    avaliadoName: string
+  ): Promise<string> {
+    const lines: string[] = [];
+    if (participantId) {
+      const participantSnap = await getDoc(doc(this.firestore, 'participants', participantId));
+      if (participantSnap.exists() && participantSnap.data()['blocked'] !== true) {
+        const email = String(participantSnap.data()['email'] || '').trim();
+        if (email && this.isValidPublishEmail(email)) {
+          lines.push(
+            `• ${this.t('reports.publish.recipientEvaluated')}: ${email} (${this.t('Relatório Finalizado')})`
+          );
+        }
+      }
+    } else if (avaliadoName) {
+      lines.push(`• ${this.t('reports.publish.recipientEvaluated')}: ${avaliadoName}`);
+    }
+
+    if (projectId) {
+      const team = await this.loadProjectUsersForReleasePreview(projectId);
+      if (team.length) {
+        lines.push(`• ${this.t('reports.publish.recipientTeam')}:`);
+        team.slice(0, 10).forEach((u) => lines.push(`   — ${u.name} <${u.email}>`));
+        if (team.length > 10) {
+          lines.push(`   … +${team.length - 10}`);
+        }
+      }
+    }
+
+    if (!lines.length) {
+      return this.t('reports.publish.recipientNone');
+    }
+    return lines.join('\n');
+  }
+
   async releaseReport(avaliadoName: string): Promise<void> {
     if (!this.canReleaseReport) {
       this.snackBar.open(this.t('Apenas administradores podem liberar relatórios.'), this.t('Fechar'), { duration: 3000 });
@@ -8714,6 +8963,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       this.snackBar.open(this.t('Avaliado inválido para liberação do relatório.'), this.t('Fechar'), { duration: 3000 });
       return;
     }
+
     const clientId = this.getReportClientId();
     if (!clientId) {
       this.snackBar.open(this.t('Selecione um cliente antes de publicar o relatório.'), this.t('Fechar'), { duration: 3000 });
@@ -8724,11 +8974,36 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
 
+    const selectedProjectId = this.filterProjectControl.value;
+    const participantId = this.getParticipantIdByName(avaliadoName);
+
+    const isFirstRelease = this.selectedAvaliadoReleaseStatus !== 'released';
+    if (isFirstRelease) {
+      const recipients = await this.describeReportPublishRecipients(
+        clientId,
+        selectedProjectId || null,
+        participantId,
+        avaliadoName
+      );
+      const confirmed = await this.confirmDialog.confirm({
+        type: 'warning',
+        title: this.t('reports.publish.confirmTitle'),
+        message:
+          this.t('reports.publish.confirmMessage').replace(/\{\{name\}\}/g, avaliadoName) +
+          '\n\n' +
+          this.t('reports.publish.recipientsHeading') +
+          '\n' +
+          recipients,
+        confirmText: this.t('reports.publish.confirmAction'),
+        cancelText: this.t('Cancelar'),
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
+
     try {
-      const isFirstRelease = this.selectedAvaliadoReleaseStatus !== 'released';
       // Marcar participantes do avaliado (deste projeto) como released
-      const selectedProjectId = this.filterProjectControl.value;
-      const participantId = this.getParticipantIdByName(avaliadoName);
       const rows = this.dataSource.filter(r =>
         r.avaliado === avaliadoName &&
         (!selectedProjectId || !r['projectId'] || r['projectId'] === selectedProjectId)
@@ -8790,27 +9065,24 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     snapshotId: string;
   }): Promise<void> {
     try {
-      const { environment } = await import('src/enviroments/environment');
-      const response = await fetch(environment.functions.notifyReportReleasedUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const result = await response.json().catch(() => ({}));
+      const result = (await this.userAdminService.notifyReportReleased(payload)) as Record<
+        string,
+        unknown
+      >;
 
-      if (!response.ok) {
-        throw new Error(result?.error || 'Falha ao enviar notificações.');
-      }
-
-      if (result.skipped) {
+      if (result['skipped']) {
         this.snackBar.open(this.t('Relatório publicado com sucesso.'), this.t('Fechar'), { duration: 3000 });
         return;
       }
 
-      const missing: string[] = Array.isArray(result.missingTemplates) ? result.missingTemplates : [];
-      const errors: string[] = Array.isArray(result.errors) ? result.errors : [];
-      const participantSent = !!result.participantSent;
-      const teamSent = Number(result.teamSent) || 0;
+      const missing: string[] = Array.isArray(result['missingTemplates'])
+        ? (result['missingTemplates'] as string[])
+        : [];
+      const errors: string[] = Array.isArray(result['errors'])
+        ? (result['errors'] as string[])
+        : [];
+      const participantSent = !!result['participantSent'];
+      const teamSent = Number(result['teamSent']) || 0;
 
       if (missing.length >= 2) {
         this.snackBar.open(
@@ -9169,10 +9441,21 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private notifyReportsSessionRestored(templateLibraryOnly = false): void {
-    const message = templateLibraryOnly
-      ? this.t('reports.sessionRestoredLibrary')
-      : this.t('Relatório restaurado — continue de onde parou.');
-    this.snackBar.open(message, this.t('Fechar'), { duration: 4500 });
+    if (templateLibraryOnly) {
+      this.snackBar.open(this.t('reports.sessionRestoredLibrary'), this.t('Fechar'), { duration: 4500 });
+      return;
+    }
+    const clientName =
+      this.clients.find(c => c.id === this.filterClientControl.value)?.name || '';
+    const assessmentName =
+      this.assessmentSearchControl.value
+      || this.clientAssessments.find(a => a.id === this.selectedAssessmentId)?.name
+      || '';
+    const parts = [this.t('reports.sessionRestoredHeading')];
+    if (clientName) parts.push(`${this.t('Cliente')}: ${clientName}`);
+    if (assessmentName) parts.push(`${this.t('Formulário')}: ${assessmentName}`);
+    parts.push(this.t('reports.sessionRestoredHint'));
+    this.snackBar.open(parts.join(' · '), this.t('Fechar'), { duration: 6000 });
   }
 
   /** Restaura cliente/avaliação/aba ao voltar de Competências (sem fluxo de export de projeto). */
@@ -10488,14 +10771,20 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
 
-    const mediasCalculadas = this.competencias.map(competencia => {
+    const mediasCalculadas: typeof this.mediasPorCompetencia = [];
+    const heavy = this.competencias.length >= 12;
+    for (let i = 0; i < this.competencias.length; i++) {
+      const competencia = this.competencias[i];
       const mediasPorGrupo = this.calcularMediasParaCompetencia(competencia);
-      return {
+      mediasCalculadas.push({
         competenciaId: competencia.id,
         nome: competencia.nome,
         medias: mediasPorGrupo,
-      };
-    });
+      });
+      if (heavy && i > 0 && i % 4 === 0) {
+        await this.yieldToMainThread();
+      }
+    }
 
     this.mediasPorCompetencia = mediasCalculadas;
     this.prepareGapChartData(); // Chamar para limpar/atualizar

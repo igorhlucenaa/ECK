@@ -35,6 +35,7 @@ import {
   GlobalCompetencyLibraryDialogComponent,
   GlobalCompetencyLibraryDialogResult,
 } from './global-competency-library-dialog/global-competency-library-dialog.component';
+import { fetchAssessmentsForClientScope } from '../../utils/assessment-templates.util';
 
 // Interface igual ao reports
 interface Competencia {
@@ -211,6 +212,9 @@ export class CompetenciesComponent implements OnInit, OnDestroy {
         this.selectedClientId = clientId;
         if (clientId) {
           await this.loadCompetencyGroups(clientId);
+          await this.loadAssessments();
+          this.assessmentControl.setValue(null, { emitEvent: false });
+          this.selectedAssessmentId = null;
           // Limpar competências quando mudar de cliente
           this.competencias = [];
           this.customQuestions = [];
@@ -331,6 +335,15 @@ export class CompetenciesComponent implements OnInit, OnDestroy {
       const assessmentsCollection = collection(this.firestore, 'assessments');
       let assessmentsSnap;
       if (this.userRole === 'admin_master') {
+        const scopeClientId = this.selectedClientId || this.clientControl.value;
+        if (scopeClientId) {
+          const scoped = await fetchAssessmentsForClientScope(this.firestore, scopeClientId);
+          this.assessments = scoped.map((a) => ({
+            id: a.id,
+            name: a.name || a.id,
+          }));
+          return;
+        }
         assessmentsSnap = await getDocs(assessmentsCollection);
       } else if (this.userRole === 'admin_client' && this.userClientIds.length > 0) {
         const merged = new Map<string, QueryDocumentSnapshot<DocumentData>>();

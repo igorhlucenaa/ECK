@@ -140,11 +140,23 @@
           <th mat-header-cell *matHeaderCellDef mat-sort-header>
             <span class="col-header">
               <mat-icon class="col-icon">remove_circle_outline</mat-icon>
-              {{ 'Utilizados' | translate }}
+              {{ 'Consumidos' | translate }}
             </span>
           </th>
           <td mat-cell *matCellDef="let order" class="credit-col">
             <span class="credits-badge credits-used">{{ order.usedBalance }}</span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="reservedBalance">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header>
+            <span class="col-header">
+              <mat-icon class="col-icon">hourglass_top</mat-icon>
+              {{ 'Reservados' | translate }}
+            </span>
+          </th>
+          <td mat-cell *matCellDef="let order" class="credit-col">
+            <span class="credits-badge credits-reserved">{{ order.reservedBalance }}</span>
           </td>
         </ng-container>
 

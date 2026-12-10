@@ -1,0 +1,92 @@
+{
+  "base": "https://eck360.web.app",
+  "templateName": "P2P Produção Extensa 2026-12-10T18-12-38",
+  "templateId": null,
+  "screenshotDir": "C:\\Users\\adm\\Documents\\workspace_igor\\eck_v3\\ECK\\docs\\e2e-p2p-screenshots",
+  "failed": 1,
+  "consoleErrors": [
+    "ERROR $n: NG0201\n    at rl (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:232688)\n    at Sd (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:254756)\n    at Uc (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:254954)\n    at Dd (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:255391)\n    at Object.ti (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:283068)\n    at En.ɵfac [as factory] (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:751954)\n    at Rd (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:257037)\n    at Bv (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:285764)\n    at ct (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:285859)\n    at Object.Ry (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:335724)",
+    "ERROR $n: NG0201\n    at rl (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:232688)\n    at Sd (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:254756)\n    at Uc (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:254954)\n    at Dd (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:255391)\n    at Object.ti (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:283068)\n    at En.ɵfac [as factory] (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:751954)\n    at Rd (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:257037)\n    at Bv (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:285764)\n    at ct (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:285859)\n    at Object.Ry (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:335724)",
+    "ERROR TypeError: Cannot read properties of undefined (reading '_internalPath')\n    at Ym (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:727051)\n    at A4 (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:728740)\n    at https://eck360.web.app/main.cb1c6160ada451aa.js:1318:402884\n    at https://eck360.web.app/main.cb1c6160ada451aa.js:1318:402870\n    at u.invoke (https://eck360.web.app/polyfills.03967e3970701564.js:1:19151)\n    at N.run (https://eck360.web.app/polyfills.03967e3970701564.js:1:14413)\n    at Bl.runOutsideAngular (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:263668)\n    at fn (https://eck360.web.app/main.cb1c6160ada451aa.js:1318:402848)\n    at https://eck360.web.app/main.cb1c6160ada451aa.js:1318:402876\n    at https://eck360.web.app/444.0ce638bc4b819241.js:1:777561",
+    "Erro ao aplicar tema do usuário: FirebaseError: Missing or insufficient permissions.",
+    "Erro ao aplicar tema do usuário: FirebaseError: Missing or insufficient permissions.",
+    "Erro ao contar respostas da avaliação: FirebaseError: Missing or insufficient permissions.",
+    "Erro ao contar respostas da avaliação: FirebaseError: Missing or insufficient permissions.",
+    "Erro ao contar respostas da avaliação: FirebaseError: Missing or insufficient permissions.",
+    "Erro ao contar respostas da avaliação: FirebaseError: Missing or insufficient permissions."
+  ],
+  "steps": [
+    {
+      "id": "LOGIN-MASTER",
+      "ok": true,
+      "detail": "https://eck360.web.app/dashboard",
+      "ms": 4202
+    },
+    {
+      "id": "COMPETENCIAS",
+      "ok": true,
+      "detail": "check_circle\n1 de 1 competência ativa",
+      "ms": 0
+    },
+    {
+      "id": "SECOES-VISUAL",
+      "ok": true,
+      "detail": "29 seções em 11699ms",
+      "ms": 0
+    },
+    {
+      "id": "SECOES-ADICIONADAS",
+      "ok": true,
+      "detail": "total seções≈29",
+      "ms": 0
+    },
+    {
+      "id": "MONTAR-ESTAVEL",
+      "ok": true,
+      "detail": "tempo pós-seções 2004ms",
+      "ms": 0
+    },
+    {
+      "id": "TEMPLATE-NOVO",
+      "ok": true,
+      "detail": "P2P Produção Extensa 2026-12-10T18-12-38",
+      "ms": 0
+    },
+    {
+      "id": "TEMPLATE-SALVO",
+      "ok": true,
+      "detail": "toolbar Salvar acionado",
+      "ms": 0
+    },
+    {
+      "id": "PREVIEW",
+      "ok": true,
+      "detail": "chars corpo≈10333 bloco≈0",
+      "ms": 42025
+    },
+    {
+      "id": "PDF-EXTENSO",
+      "ok": true,
+      "detail": "98587 bytes, consoleErrors=2",
+      "ms": 13833
+    },
+    {
+      "id": "DOCX-EXTENSO",
+      "ok": false,
+      "detail": "66 bytes",
+      "ms": 20513
+    },
+    {
+      "id": "PUBLICAR",
+      "ok": true,
+      "detail": "sem erro de rede na publicação",
+      "ms": 0
+    },
+    {
+      "id": "ISOLAMENTO-0212",
+      "ok": true,
+      "detail": "sem projeto E2E alheio=true",
+      "ms": 0
+    }
+  ]
+}
