@@ -77,25 +77,25 @@ export async function fetchReportTemplatesForClientScope(
       byId.set(d.id, item);
     });
   } else {
-    const [byClientSnap, allSnap] = await Promise.all([
-      getDocs(query(coll, where('clientId', '==', clientId))),
-      getDocs(coll),
-    ]);
+    const byClientSnap = await getDocs(query(coll, where('clientId', '==', clientId)));
     byClientSnap.docs.forEach((d) => {
       byId.set(
         d.id,
         mapDoc(d.id, d.data() as Record<string, unknown>, clientId, options?.clientNames)
       );
     });
-    allSnap.docs.forEach((d) => {
-      const data = d.data() as Record<string, unknown>;
-      if (!isGlobalReportTemplate(data)) {
-        return;
-      }
-      if (!byId.has(d.id)) {
+    try {
+      const globalSnap = await getDocs(query(coll, where('clientId', '==', '')));
+      globalSnap.docs.forEach((d) => {
+        const data = d.data() as Record<string, unknown>;
+        if (!isGlobalReportTemplate(data) || byId.has(d.id)) {
+          return;
+        }
         byId.set(d.id, mapDoc(d.id, data, clientId));
-      }
-    });
+      });
+    } catch (e) {
+      console.warn('[reportTemplates] Falha ao carregar templates globais:', e);
+    }
   }
 
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));

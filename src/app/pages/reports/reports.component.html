@@ -182,7 +182,7 @@
     <button mat-stroked-button
             class="rp-client-templates-btn"
             [class.rp-client-templates-btn--emphasized]="montarTabShowsLibraryShortcut"
-            *ngIf="filterClientControl.value && !isIndividualMode && currentUserRole !== 'viewer'"
+            *ngIf="filterClientControl.value && !isIndividualMode && canBuildReportTemplate"
             (click)="enterClientTemplateLibrary()"
             [matTooltip]="(montarTabShowsLibraryShortcut ? 'reports.formWorkflow.clientTemplatesBtnTooltip' : 'Cria e edita templates da biblioteca do cliente') | translate">
       <mat-icon>library_books</mat-icon>
@@ -263,7 +263,7 @@
 
   <!-- Tab: Competências (oculta para visualizador) -->
   <div class="rp-workflow-tab rp-workflow-tab--clickable"
-       *ngIf="currentUserRole !== 'viewer'"
+       *ngIf="canBuildReportTemplate"
        [class.rp-workflow-tab--done]="!clientTemplateLibraryMode && competencias.length > 0 && selectedTabIndex !== 0"
        [class.rp-workflow-tab--active]="selectedTabIndex === 0"
        [class.rp-workflow-tab--disabled]="!clientTemplateLibraryMode && !selectedAssessmentId"
@@ -280,7 +280,7 @@
 
   <!-- Tab: Montar (oculta para visualizador) -->
   <div class="rp-workflow-tab rp-workflow-tab--clickable"
-       *ngIf="currentUserRole !== 'viewer'"
+       *ngIf="canBuildReportTemplate"
        [class.rp-workflow-tab--done]="selectedTabIndex === 2 && relatorioConfiguracao.length > 0"
        [class.rp-workflow-tab--active]="selectedTabIndex === 1"
        [class.rp-workflow-tab--disabled]="montarWorkflowTabDisabled"
@@ -310,9 +310,9 @@
   <!-- Tab: Visualizar -->
   <div class="rp-workflow-tab rp-workflow-tab--clickable"
        [class.rp-workflow-tab--active]="selectedTabIndex === 2"
-       [class.rp-workflow-tab--disabled]="currentUserRole !== 'viewer' && !clientTemplateLibraryMode && competencias.length === 0"
-       (click)="(currentUserRole === 'viewer' || clientTemplateLibraryMode || competencias.length > 0) && goToTab(2)"
-       matTooltip="{{ currentUserRole !== 'viewer' && !clientTemplateLibraryMode && competencias.length === 0 ? ('Configure as competências primeiro' | translate) : '' }}">
+       [class.rp-workflow-tab--disabled]="canBuildReportTemplate && !clientTemplateLibraryMode && competencias.length === 0"
+       (click)="(!canBuildReportTemplate || clientTemplateLibraryMode || competencias.length > 0) && goToTab(2)"
+       matTooltip="{{ canBuildReportTemplate && !clientTemplateLibraryMode && competencias.length === 0 ? ('Configure as competências primeiro' | translate) : '' }}">
     <div class="rp-workflow-tab__icon">
       <mat-icon>preview</mat-icon>
     </div>
@@ -328,7 +328,7 @@
 <div class="rp-step-panels" data-tour="reports-header">
 
   <!-- ============ PASSO 1: COMPETÊNCIAS ============ -->
-  <div class="rp-step-panel" *ngIf="selectedTabIndex === 0 && currentUserRole !== 'viewer'">
+  <div class="rp-step-panel" *ngIf="selectedTabIndex === 0 && canBuildReportTemplate">
     <div class="rp-step-panel__header">
       <h2 class="rp-step-panel__title">{{ 'Competências' | translate }}</h2>
       <p class="rp-step-panel__desc">{{ 'Selecione quais competências aparecerão no relatório' | translate }}</p>
@@ -603,7 +603,7 @@
   </div>
 
   <!-- ============ PASSO 2: MONTAR RELATÓRIO ============ -->
-  <div class="rp-step-panel" *ngIf="selectedTabIndex === 1 && currentUserRole !== 'viewer'">
+  <div class="rp-step-panel" *ngIf="selectedTabIndex === 1 && canBuildReportTemplate">
     <div class="rp-template-library-banner" *ngIf="clientTemplateLibraryMode">
       <mat-icon>library_books</mat-icon>
       <div class="rp-template-library-banner__text">
@@ -1292,7 +1292,7 @@
     <div class="rp-tab-content">
 
       <!-- Navegação Tab 3 -->
-      <div class="rp-tab-footer rp-tab-footer--start ui-only" *ngIf="currentUserRole !== 'viewer'">
+      <div class="rp-tab-footer rp-tab-footer--start ui-only" *ngIf="canBuildReportTemplate">
         <button mat-stroked-button (click)="goToTab(1)" class="rp-back-btn">
           <mat-icon>arrow_back</mat-icon>
           {{ 'Montar Relatório' | translate }}

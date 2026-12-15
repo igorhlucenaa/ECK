@@ -256,12 +256,9 @@ export class AuthService {
         throw new Error('Usuário não autenticado.');
       }
 
-      const userDocRef = doc(this.firestore, `users/${user.uid}`);
-      const userDocSnap = await getDoc(userDocRef);
-
-      if (userDocSnap.exists()) {
-        const clientId = userDocSnap.data()['clientId'];
-        if (clientId) {
+      const clientIds = await this.getCurrentUserClientIds();
+      const clientId = clientIds[0] || null;
+      if (clientId) {
           const clientDocRef = doc(this.firestore, `clients/${clientId}`);
           const clientDocSnap = await getDoc(clientDocRef);
 
@@ -282,7 +279,6 @@ export class AuthService {
               this.darkenColor(themeColor, 20)
             );
           }
-        }
       }
     } catch (error) {
       console.error('Erro ao aplicar tema do usuário:', error);
@@ -380,16 +376,35 @@ export class AuthService {
     return null;
   }
 
-  /** Retorna todos os clientIds vinculados ao usuário (clients[], client e clientId legados) */
+  /** Retorna clientIds alinhados ao userAccess (regras Firestore) + fallback no doc users. */
   async getCurrentUserClientIds(): Promise<string[]> {
     try {
       const user = this.auth.currentUser;
-      if (!user || !user.email) return [];
+      if (!user) return [];
+
+      const ids = new Set<string>();
+
+      if (user.uid) {
+        const accessSnap = await getDoc(doc(this.firestore, 'userAccess', user.uid));
+        if (accessSnap.exists()) {
+          const accessClients = accessSnap.data()['clients'];
+          if (Array.isArray(accessClients)) {
+            accessClients
+              .filter((id: unknown) => typeof id === 'string' && id)
+              .forEach((id: string) => ids.add(id));
+          }
+          if (ids.size > 0) {
+            return [...ids];
+          }
+        }
+      }
+
+      if (!user.email) return [];
+
       const usersCollection = collection(this.firestore, 'users');
       const snap = await getDocs(query(usersCollection, where('email', '==', user.email)));
       if (snap.empty) return [];
       const data = snap.docs[0].data();
-      const ids = new Set<string>();
       if (Array.isArray(data['clients'])) {
         data['clients'].filter((id: unknown) => typeof id === 'string' && id).forEach((id: string) => ids.add(id));
       }

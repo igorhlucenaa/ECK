@@ -219,6 +219,9 @@ export class UsersComponent implements OnInit, AfterViewInit {
 
   async loadData(): Promise<void> {
     try {
+      // Garante userAccess antes de queries multi-tenant (evita race no refresh da página)
+      await this.authService.syncUserAccessAfterAuth();
+
       // Carrega dados do usuário logado para regras de permissão
       const currentUser = await this.authService.getCurrentUser();
       this.currentUserEmail = currentUser?.email || null;
@@ -248,14 +251,50 @@ export class UsersComponent implements OnInit, AfterViewInit {
       // Admin_client pode ver apenas os usuários do seu cliente
       // Suporta tanto campo legado 'client' quanto novo 'clients' (array)
       if (this.userRole === 'admin_client' && userClientIds.length > 0) {
-        const [snapLegacy, snapArray] = await Promise.all([
-          getDocs(query(usersCollection, where('client', 'in', userClientIds))),
-          getDocs(query(usersCollection, where('clients', 'array-contains-any', userClientIds))),
-        ]);
-        // Mescla sem duplicatas
-        const docsMap = new Map<string, any>();
-        [...snapLegacy.docs, ...snapArray.docs].forEach(d => docsMap.set(d.id, d));
-        usersSnapshot = { docs: Array.from(docsMap.values()) } as any;
+        const docsMap = new Map<string, QueryDocumentSnapshot<DocumentData>>();
+        const ingestSnap = (snap: { docs: QueryDocumentSnapshot<DocumentData>[] }) => {
+          snap.docs.forEach((d) => docsMap.set(d.id, d));
+        };
+        try {
+          ingestSnap(
+            await getDocs(query(usersCollection, where('client', 'in', userClientIds)))
+          );
+        } catch (legacyErr) {
+          console.warn('Consulta users (client in) indisponível:', legacyErr);
+        }
+        try {
+          ingestSnap(
+            await getDocs(
+              query(usersCollection, where('clients', 'array-contains-any', userClientIds))
+            )
+          );
+        } catch (arrayErr) {
+          console.warn('Consulta users (clients array-contains-any) indisponível:', arrayErr);
+        }
+        const groupUserIds = new Set<string>();
+        groups.forEach((g) => {
+          const ids = g.userIds as unknown as string[];
+          if (Array.isArray(ids)) {
+            ids.forEach((id) => {
+              if (typeof id === 'string' && id) groupUserIds.add(id);
+            });
+          }
+        });
+        for (const uid of groupUserIds) {
+          if (docsMap.has(uid)) continue;
+          try {
+            const userSnap = await getDoc(doc(this.firestore, 'users', uid));
+            if (userSnap.exists()) {
+              docsMap.set(
+                uid,
+                userSnap as QueryDocumentSnapshot<DocumentData>
+              );
+            }
+          } catch {
+            /* ignora doc sem permissão */
+          }
+        }
+        usersSnapshot = { docs: Array.from(docsMap.values()) } as { docs: QueryDocumentSnapshot<DocumentData>[] };
       } else if (this.userRole === 'admin_master') {
         usersSnapshot = await getDocs(usersCollection);
       } else {
@@ -470,7 +509,27 @@ export class UsersComponent implements OnInit, AfterViewInit {
       }
 
       const clientsCollection = collection(this.firestore, 'clients');
-      const clientsSnapshot = await getDocs(clientsCollection);
+      let clientsSnapshot: { docs: QueryDocumentSnapshot<DocumentData>[] };
+      if (userRole === 'admin_client' && clientIds.length > 0) {
+        const clientDocs = await Promise.all(
+          clientIds.map((id) => getDoc(doc(this.firestore, 'clients', id)))
+        );
+        clientsSnapshot = {
+          docs: clientDocs
+            .filter((s) => s.exists())
+            .map(
+              (s) =>
+                ({
+                  id: s.id,
+                  data: () => s.data()!,
+                }) as QueryDocumentSnapshot<DocumentData>
+            ),
+        };
+      } else if (userRole === 'admin_master') {
+        clientsSnapshot = await getDocs(clientsCollection);
+      } else {
+        clientsSnapshot = { docs: [] };
+      }
 
       const clientsMap = clientsSnapshot.docs.reduce((acc, doc) => {
         acc[doc.id] = doc.data()['companyName'];

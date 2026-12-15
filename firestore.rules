@@ -46,6 +46,10 @@ service cloud.firestore {
       return clientId is string && clientId != '' && clientId in userClients();
     }
 
+    function isGlobalReportTemplateData(data) {
+      return !('clientId' in data) || data.clientId == null || data.clientId == '';
+    }
+
     function projectAllowed(projectId) {
       return projectId is string && projectId != '' && projectId in userProjects();
     }
@@ -200,7 +204,11 @@ service cloud.firestore {
     }
 
     match /reportTemplates/{templateId} {
-      allow read: if isSignedIn() && (isMaster() || clientAllowed(resource.data.clientId));
+      allow read: if isSignedIn() && (
+        isMaster()
+        || isGlobalReportTemplateData(resource.data)
+        || clientAllowed(resource.data.clientId)
+      );
       allow create: if isSignedIn() && (isMaster() || incomingClientOk());
       allow update, delete: if isMaster()
         || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));

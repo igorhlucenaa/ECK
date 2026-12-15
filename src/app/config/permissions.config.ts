@@ -68,8 +68,9 @@ export const PERMISSIONS: Record<AppRole, RolePermissions> = {
       'dashboard',
       'projects',
       'participants',
+      'reports', // ver relatório publicado + PDF (sem montar/publicar — UI restringe)
       'orders',
-      'users', // página Usuários e Grupos — admin_client acessa apenas a aba Grupos
+      'users', // apenas aba Grupos (sem cadastrar usuários — matriz cliente)
       'settings',
       'emails-notifications',
     ],

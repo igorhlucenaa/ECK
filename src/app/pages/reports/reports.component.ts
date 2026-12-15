@@ -1010,7 +1010,12 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   get canExportExcel(): boolean {
-    return ['admin_master', 'admin_client'].includes(this.currentUserRole);
+    return this.currentUserRole === 'admin_master';
+  }
+
+  /** Matriz cliente: só Master monta template / usa abas Competências e Montar. */
+  get canBuildReportTemplate(): boolean {
+    return this.currentUserRole === 'admin_master';
   }
 
   get canExportDocx(): boolean {

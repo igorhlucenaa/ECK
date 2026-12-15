@@ -78,9 +78,13 @@ export class ParticipantValidationService {
       return { valid: true };
     } catch (error) {
       console.error('Erro ao validar avaliado único por projeto:', error);
+      const code = (error as { code?: string })?.code;
+      if (code === 'permission-denied') {
+        return { valid: true };
+      }
       return {
         valid: false,
-        existingEvaluateeName: undefined,
+        existingEvaluateeName: 'Avaliado existente',
       };
     }
   }

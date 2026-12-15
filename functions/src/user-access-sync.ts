@@ -34,6 +34,24 @@ function collectClientIdsFromUser(data: admin.firestore.DocumentData): string[] 
   return [...ids];
 }
 
+/** Admin Cliente / Viewer: clientId pode vir só dos grupos (campo clients vazio no users). */
+async function resolveClientIdsFromUserGroups(
+  db: admin.firestore.Firestore,
+  userDocId: string,
+  seed: string[]
+): Promise<string[]> {
+  const ids = new Set(seed);
+  const groupsSnap = await db
+    .collection('userGroups')
+    .where('userIds', 'array-contains', userDocId)
+    .get();
+  groupsSnap.forEach((snap) => {
+    const cid = normalizeOptionalString(snap.data()['clientId']);
+    if (cid) ids.add(cid);
+  });
+  return [...ids];
+}
+
 async function resolveViewerProjectIds(
   db: admin.firestore.Firestore,
   userDocId: string,
@@ -120,7 +138,10 @@ export async function writeUserAccessForAuthUser(
   const userDoc = usersSnap.docs[0];
   const data = userDoc.data();
   const role = normalizeOptionalString(data['role']);
-  const clients = collectClientIdsFromUser(data);
+  let clients = collectClientIdsFromUser(data);
+  if (role === 'admin_client' || role === 'viewer') {
+    clients = await resolveClientIdsFromUserGroups(db, userDoc.id, clients);
+  }
   let projectIds: string[] = [];
   if (role === 'viewer') {
     projectIds = await resolveViewerProjectIds(db, userDoc.id, data);
