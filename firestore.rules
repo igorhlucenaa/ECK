@@ -30,8 +30,22 @@ service cloud.firestore {
       return hasAccessDoc() && access().role == 'admin_master';
     }
 
+    function clientsFromUserDoc(userDocId) {
+      let data = get(/databases/$(database)/documents/users/$(userDocId)).data;
+      return data.clients is list && data.clients.size() > 0
+        ? data.clients
+        : (data.client is string && data.client != ''
+          ? [data.client]
+          : (data.clientId is string && data.clientId != '' ? [data.clientId] : []));
+    }
+
     function userClients() {
-      return hasAccessDoc() && access().clients is list ? access().clients : [];
+      let fromAccess = hasAccessDoc() && access().clients is list ? access().clients : [];
+      return fromAccess.size() > 0
+        ? fromAccess
+        : (hasAccessDoc() && access().userDocId is string
+          ? clientsFromUserDoc(access().userDocId)
+          : []);
     }
 
     function userProjects() {
@@ -65,6 +79,14 @@ service cloud.firestore {
       return isMaster() || clientAllowed(request.resource.data.clientId);
     }
 
+  // Em create, usar request.resource — resource ainda não existe (ex.: creditTransactions).
+    function incomingShareClient() {
+      return isMaster()
+        || clientAllowed(request.resource.data.clientId)
+        || (request.resource.data.client is string && clientAllowed(request.resource.data.client))
+        || (request.resource.data.clients is list && request.resource.data.clients.hasAny(userClients()));
+    }
+
     function assessmentClientId(assessmentId) {
       return get(/databases/$(database)/documents/assessments/$(assessmentId)).data.clientId;
     }
@@ -77,13 +99,28 @@ service cloud.firestore {
         || (data.projectId is string && projectAllowed(data.projectId));
     }
 
+    function projectClientAllowed(projectId) {
+      return projectId is string
+        && projectId != ''
+        && exists(/databases/$(database)/documents/projects/$(projectId))
+        && clientAllowed(get(/databases/$(database)/documents/projects/$(projectId)).data.clientId);
+    }
+
+    function assessmentLinkReadable(data) {
+      return isMaster()
+        || (data.clientId is string && clientAllowed(data.clientId))
+        || (data.projectId is string && projectAllowed(data.projectId))
+        || (data.projectId is string && projectClientAllowed(data.projectId));
+    }
+
     match /userAccess/{uid} {
       allow read: if isSignedIn() && request.auth.uid == uid;
       allow write: if false;
     }
 
     match /creditTransactions/{txId} {
-      allow read, create: if isSignedIn() && (isMaster() || shareClientWithUser());
+      allow read: if isSignedIn() && (isMaster() || shareClientWithUser());
+      allow create: if isSignedIn() && incomingShareClient();
       allow update, delete: if false;
     }
 
@@ -111,7 +148,8 @@ service cloud.firestore {
       allow read: if isPublic()
         || isMaster()
         || clientAllowed(resource.data.clientId)
-        || projectAllowed(resource.data.projectId);
+        || projectAllowed(resource.data.projectId)
+        || (resource.data.projectId is string && projectClientAllowed(resource.data.projectId));
       allow create: if isSignedIn() && incomingClientOk();
       allow update, delete: if isMaster()
         || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
@@ -133,10 +171,7 @@ service cloud.firestore {
     }
 
     match /assessmentLinks/{linkId} {
-      allow read: if isPublic()
-        || isMaster()
-        || clientAllowed(resource.data.clientId)
-        || projectAllowed(resource.data.projectId);
+      allow read: if isPublic() || assessmentLinkReadable(resource.data);
       allow write: if isPublic()
         || isMaster()
         || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
@@ -192,8 +227,23 @@ service cloud.firestore {
       allow delete: if isMaster();
     }
 
+    function clientIdFromReminderDocId(docId) {
+      let parts = docId.split('_');
+      return parts.size() > 0 ? parts[0] : '';
+    }
+
+    function reminderSettingsAllowed(data, docId) {
+      return shareClientWithUser()
+        || (data.clientId is string && clientAllowed(data.clientId))
+        || (data.projectId is string && projectAllowed(data.projectId))
+        || clientAllowed(clientIdFromReminderDocId(docId));
+    }
+
     match /reminderSettings/{docId} {
-      allow read, write: if isSignedIn() && (isMaster() || shareClientWithUser());
+      allow read: if isSignedIn() && (isMaster() || reminderSettingsAllowed(resource.data, docId));
+      allow create, update: if isSignedIn() && (isMaster() || reminderSettingsAllowed(request.resource.data, docId));
+      allow delete: if isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && reminderSettingsAllowed(resource.data, docId));
     }
 
     match /creditOrders/{orderId} {

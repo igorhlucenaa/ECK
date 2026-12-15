@@ -37,6 +37,7 @@ export class AuthGuard implements CanActivate {
     const requiredRoles = resolveRequiredRoles(route.data);
 
     try {
+      await this.authService.syncUserAccessAfterAuth();
       const userRole = (await this.authService.getCurrentUserRole()) as AppRole | null;
 
       if (requiredRoles.length === 0) {

@@ -26,6 +26,11 @@ import { CommonModule } from '@angular/common';
 import { debounceTime, Subject } from 'rxjs';
 import { TranslateService, TranslateModule } from '@ngx-translate/core';
 import { ParticipantValidationService } from 'src/app/services/participant-validation.service';
+import { AuthService } from 'src/app/services/apps/authentication/auth.service';
+import {
+  loadClientListForScope,
+  loadProjectsForClientScope,
+} from 'src/app/utils/client-scope.util';
 
 interface Client {
   id: string;
@@ -203,7 +208,8 @@ export class AddParticipantModalComponent implements OnInit {
     private firestore: Firestore,
     private snackBar: MatSnackBar,
     private participantValidationService: ParticipantValidationService,
-    private translate: TranslateService
+    private translate: TranslateService,
+    private authService: AuthService
   ) {
     this.participantForm = this.fb.group({
       clientId: ['', Validators.required],
@@ -222,6 +228,7 @@ export class AddParticipantModalComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     this.isLoading = true;
     try {
+      await this.authService.syncUserAccessAfterAuth();
       // Se clientId e projectId foram passados via data, usamos eles e desabilitamos os campos
       if (this.data?.clientId && this.data?.projectId) {
         // Verificar se data.clients e data.projects foram fornecidos
@@ -340,14 +347,13 @@ export class AddParticipantModalComponent implements OnInit {
 
   async loadClients(): Promise<void> {
     try {
-      const clientsCollection = collection(this.firestore, 'clients');
-      const snapshot = await getDocs(clientsCollection);
-
-      this.clients = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        name: doc.data()['companyName'] || 'Cliente Sem Nome',
-      }));
-      console.log('Clientes carregados no modal:', this.clients);
+      const role = await this.authService.getCurrentUserRole();
+      const clientIds = await this.authService.getCurrentUserClientIds();
+      this.clients = await loadClientListForScope(
+        this.firestore,
+        role === 'admin_master',
+        clientIds
+      );
     } catch (error) {
       console.error('Erro ao carregar clientes:', error);
       throw error;
@@ -356,15 +362,13 @@ export class AddParticipantModalComponent implements OnInit {
 
   async loadProjects(): Promise<void> {
     try {
-      const projectsCollection = collection(this.firestore, 'projects');
-      const snapshot = await getDocs(projectsCollection);
-
-      this.projects = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        name: doc.data()['name'] || 'Projeto Sem Nome',
-        clientId: doc.data()['clientId'] || '',
-      }));
-      console.log('Projetos carregados no modal:', this.projects);
+      const role = await this.authService.getCurrentUserRole();
+      const clientIds = await this.authService.getCurrentUserClientIds();
+      this.projects = await loadProjectsForClientScope(
+        this.firestore,
+        role === 'admin_master',
+        clientIds
+      );
     } catch (error) {
       console.error('Erro ao carregar projetos:', error);
       throw error;

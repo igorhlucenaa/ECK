@@ -22,6 +22,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { CommonModule, Location } from '@angular/common';
 import { MaterialModule } from 'src/app/material.module';
 import { AuthService } from 'src/app/services/apps/authentication/auth.service';
+import { loadClientListForScope } from 'src/app/utils/client-scope.util';
 import { MatSelectSearchModule } from 'mat-select-search';
 import { MatSelectModule } from '@angular/material/select';
 import { AppPageHeaderComponent } from 'src/app/components/page-header/page-header.component';
@@ -209,12 +210,15 @@ export class ProjectDetailComponent implements OnInit {
 
   async loadClients(): Promise<void> {
     try {
-      const clientsCollection = collection(this.firestore, 'clients');
-      const snapshot = await getDocs(clientsCollection);
-      this.clients = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        name: doc.data()['companyName'] || 'Sem Nome',
-      }));
+      const role = this.currentUserRole;
+      const clientIds = await this.authService.getCurrentUserClientIds();
+      this.clients = await loadClientListForScope(
+        this.firestore,
+        role === 'admin_master',
+        clientIds
+      ).then((list) =>
+        list.map((c) => ({ id: c.id, name: c.name || 'Sem Nome' }))
+      );
     } catch (error) {
       console.error('Erro ao carregar clientes:', error);
       this.snackBar.open(this.translate.instant('Erro ao carregar clientes.'), this.translate.instant('Fechar'), {

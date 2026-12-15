@@ -267,6 +267,11 @@ export class ResendAssessmentModalComponent implements OnInit {
       const participantsMap: { [email: string]: Participant } = {};
       const participantIds = participantsSnapshot.docs.map((doc) => doc.id);
 
+      if (participantIds.length === 0) {
+        this.dataSource.data = [];
+        return;
+      }
+
       const assessmentLinksQuery = query(
         collection(this.firestore, 'assessmentLinks'),
         where('assessmentId', 'in', assessmentIds),

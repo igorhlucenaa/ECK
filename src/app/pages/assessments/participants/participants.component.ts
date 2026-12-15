@@ -347,6 +347,7 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
   async ngOnInit(): Promise<void> {
     this.isTableLoading = true;
 
+    await this.authService.syncUserAccessAfterAuth();
     this.userRole = await this.authService.getCurrentUserRole() || '';
     this.userClientIds = await this.authService.getCurrentUserClientIds();
 
@@ -357,6 +358,13 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
     this.isEmailSendingMode =
       !!this.data && !!this.data.templateId && !!this.data.emailType;
     this.emailType = this.data?.emailType;
+
+    if (this.data?.clientId && this.data?.projectId && !this.isEmailSendingMode) {
+      this.filterClient = this.data.clientId;
+      this.filterProject = this.data.projectId;
+      this.isClientDisabled = true;
+      this.isProjectDisabled = true;
+    }
 
     await Promise.all([
       this.loadClients(),
@@ -662,7 +670,15 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
       } else if (this.userRole === 'viewer') {
         this.dataSource.data = []; return;
       } else if (this.userRole === 'admin_client' && this.userClientIds.length > 0) {
-        participantsSnapshot = await getDocs(query(participantsCollection, where('clientId', 'in', this.userClientIds)));
+        if (this.filterProject) {
+          participantsSnapshot = await getDocs(
+            query(participantsCollection, where('projectId', '==', this.filterProject))
+          );
+        } else {
+          participantsSnapshot = await getDocs(
+            query(participantsCollection, where('clientId', 'in', this.userClientIds))
+          );
+        }
       } else if (this.userRole === 'admin_client') {
         this.dataSource.data = [];
         return;
@@ -836,22 +852,31 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
         let linksLoaded = false;
 
         // 1) Links do projeto (fonte mais confiável ao abrir a partir de /projects)
+        const tryLoadLinks = async (linksQuery: ReturnType<typeof query>) => {
+          try {
+            return await getDocs(linksQuery);
+          } catch (linkErr) {
+            console.warn('[participants] assessmentLinks indisponível para', participantId, linkErr);
+            return null;
+          }
+        };
+
         if (projectId) {
           const projectLinksQuery = query(
             collection(this.firestore, 'assessmentLinks'),
             where('participantId', '==', participantId),
             where('projectId', '==', projectId)
           );
-          const projectLinksSnap = await getDocs(projectLinksQuery);
-          if (!projectLinksSnap.empty) {
+          const projectLinksSnap = await tryLoadLinks(projectLinksQuery);
+          if (projectLinksSnap && !projectLinksSnap.empty) {
             processLinks(projectLinksSnap);
             status = this.determineStatus(sentAt, completedAt);
             linksLoaded = true;
           }
         }
 
-        // 2) Links da(s) avaliação(ões) vinculada(s)
-        if (!linksLoaded && assessmentIdsToQuery.length > 0) {
+        // 2) Links da(s) avaliação(ões) vinculada(s) — admin_client usa só escopo de projeto (evita query cross-tenant)
+        if (!linksLoaded && assessmentIdsToQuery.length > 0 && this.userRole !== 'admin_client') {
           const batchSize = 10;
           for (let i = 0; i < assessmentIdsToQuery.length; i += batchSize) {
             const batch = assessmentIdsToQuery.slice(i, i + batchSize);
@@ -860,8 +885,8 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
               where('participantId', '==', participantId),
               where('assessmentId', 'in', batch)
             );
-            const linksSnapshot = await getDocs(assessmentLinksQuery);
-            if (!linksSnapshot.empty) {
+            const linksSnapshot = await tryLoadLinks(assessmentLinksQuery);
+            if (linksSnapshot && !linksSnapshot.empty) {
               processLinks(linksSnapshot);
               status = this.determineStatus(sentAt, completedAt);
               linksLoaded = true;
@@ -870,13 +895,13 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
         }
 
         // 3) Discovery: qualquer link do participante (links legados sem projectId)
-        if (!linksLoaded) {
+        if (!linksLoaded && this.userRole !== 'admin_client') {
           const discoveryQuery = query(
             collection(this.firestore, 'assessmentLinks'),
             where('participantId', '==', participantId)
           );
-          const discoverySnap = await getDocs(discoveryQuery);
-          if (!discoverySnap.empty) {
+          const discoverySnap = await tryLoadLinks(discoveryQuery);
+          if (discoverySnap && !discoverySnap.empty) {
             processLinks(discoverySnap);
             status = this.determineStatus(sentAt, completedAt);
           }

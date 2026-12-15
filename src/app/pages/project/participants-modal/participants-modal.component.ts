@@ -41,6 +41,11 @@ import { ConfirmDialogService } from 'src/app/shared/confirm-dialog/confirm-dial
 import { ParticipantValidationService } from 'src/app/services/participant-validation.service';
 import { ParticipantCreditService } from 'src/app/services/participant-credit.service';
 import { AuthService } from 'src/app/services/apps/authentication/auth.service';
+import {
+  loadClientListForScope,
+  loadProjectsForClientScope,
+} from 'src/app/utils/client-scope.util';
+import { fetchMailTemplatesForClientScope } from 'src/app/utils/mail-templates.util';
 import { ReportGenerationModalComponent } from '../report-generation-modal/report-generation-modal.component';
 
 interface ModalData {
@@ -331,6 +336,7 @@ export class ParticipantsModalComponent implements OnInit {
   ) {}
 
   async ngOnInit(): Promise<void> {
+    await this.authService.syncUserAccessAfterAuth();
     await Promise.all([
       this.loadParticipants(),
       this.loadMailTemplates(),
@@ -515,11 +521,10 @@ export class ParticipantsModalComponent implements OnInit {
         return;
       }
 
-      const templatesCollection = collection(this.firestore, 'mailTemplates');
-      const snapshot = await getDocs(templatesCollection);
       const clientId = this.data.clientId;
+      const snapshot = await fetchMailTemplatesForClientScope(this.firestore, clientId);
 
-      this.mailTemplates = snapshot.docs
+      this.mailTemplates = snapshot
         .map((doc) => ({
           id: doc.id,
           name: doc.data()['name'] || 'Sem Nome',
@@ -528,14 +533,7 @@ export class ParticipantsModalComponent implements OnInit {
           subject: doc.data()['subject'] || '',
           clientId: doc.data()['clientId'] || '',
         }))
-        .filter((t) => {
-          const cid = t.clientId;
-          const isGlobal = cid === undefined || cid === null || cid === '';
-          if (!PROJECT_INVITE_EMAIL_TYPES.has(t.emailType)) {
-            return false;
-          }
-          return isGlobal || cid === clientId;
-        });
+        .filter((t) => PROJECT_INVITE_EMAIL_TYPES.has(t.emailType));
 
       if (this.mailTemplates.length === 0) {
         this.snackBar.open(this.translate.instant('Nenhum template encontrado para este cliente.'), this.translate.instant('Fechar'), { duration: 3000 });
@@ -611,13 +609,17 @@ export class ParticipantsModalComponent implements OnInit {
 
   async loadClients(): Promise<void> {
     try {
-      const clientsCollection = collection(this.firestore, 'clients');
-      const snapshot = await getDocs(clientsCollection);
-
-      this.clients = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        name: doc.data()['companyName'] || 'Cliente Sem Nome',
-      }));
+      const role = await this.authService.getCurrentUserRole();
+      const clientIds = await this.authService.getCurrentUserClientIds();
+      const scoped =
+        this.data.clientId && clientIds.includes(this.data.clientId)
+          ? [this.data.clientId]
+          : clientIds;
+      this.clients = await loadClientListForScope(
+        this.firestore,
+        role === 'admin_master',
+        scoped
+      );
     } catch (error) {
       console.error('Erro ao carregar clientes:', error);
       this.snackBar.open(this.translate.instant('Erro ao carregar clientes.'), this.translate.instant('Fechar'), { duration: 3000 });
@@ -626,13 +628,18 @@ export class ParticipantsModalComponent implements OnInit {
 
   async loadProjects(): Promise<void> {
     try {
-      const projectsCollection = collection(this.firestore, 'projects');
-      const snapshot = await getDocs(projectsCollection);
-
-      this.projects = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        name: doc.data()['name'] || 'Projeto Sem Nome',
-      }));
+      const role = await this.authService.getCurrentUserRole();
+      const clientIds = await this.authService.getCurrentUserClientIds();
+      const scopedIds =
+        this.data.clientId && (role === 'admin_master' || clientIds.includes(this.data.clientId))
+          ? [this.data.clientId]
+          : clientIds;
+      const projects = await loadProjectsForClientScope(
+        this.firestore,
+        role === 'admin_master',
+        scopedIds
+      );
+      this.projects = projects.map((p) => ({ id: p.id, name: p.name }));
     } catch (error) {
       console.error('Erro ao carregar projetos:', error);
       this.snackBar.open(this.translate.instant('Erro ao carregar projetos.'), this.translate.instant('Fechar'), { duration: 3000 });

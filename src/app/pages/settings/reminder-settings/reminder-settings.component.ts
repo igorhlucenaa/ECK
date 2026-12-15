@@ -31,6 +31,7 @@ import {
   isReminderMailType,
   mailTemplateVisibleForClient,
   REMINDER_MAIL_EMAIL_TYPES,
+  fetchMailTemplatesForClientScope,
 } from 'src/app/utils/mail-templates.util';
 
 interface ClientOption {
@@ -165,6 +166,7 @@ export class ReminderSettingsComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    await this.authService.syncUserAccessAfterAuth();
     this.userRole = (await this.authService.getCurrentUserRole()) || '';
     this.userEmail = (await this.authService.getCurrentUserEmail()) || '';
     if (this.userRole === 'viewer') {
@@ -669,12 +671,10 @@ export class ReminderSettingsComponent implements OnInit {
 
   private async loadTemplates(clientId: string): Promise<void> {
     try {
-      // Busca completa para incluir:
-      // 1) templates do cliente selecionado
-      // 2) templates globais (clientId vazio, nulo ou ausente)
-      const snapshot = await getDocs(collection(this.firestore, 'mailTemplates'));
-
       const normalizedClientId = String(clientId || '').trim();
+      const snapshot = {
+        docs: await fetchMailTemplatesForClientScope(this.firestore, normalizedClientId),
+      };
       const templates: TemplateOption[] = [];
 
       snapshot.docs.forEach((templateDoc) => {

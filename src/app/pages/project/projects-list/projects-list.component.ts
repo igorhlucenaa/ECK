@@ -203,6 +203,7 @@ export class ProjectsListComponent implements OnInit {
 
   ngOnInit(): void {
     this.authService.getCurrentUser().then(async (user) => {
+      await this.authService.syncUserAccessAfterAuth();
       this.currentUser = user;
       this.isAdminMaster = user?.role === 'admin_master';
       this.isClienteAdmin = user?.role === 'admin_client';

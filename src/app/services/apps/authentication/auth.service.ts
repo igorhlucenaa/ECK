@@ -393,27 +393,28 @@ export class AuthService {
               .filter((id: unknown) => typeof id === 'string' && id)
               .forEach((id: string) => ids.add(id));
           }
-          if (ids.size > 0) {
-            return [...ids];
+        }
+      }
+
+      if (user.email) {
+        const usersCollection = collection(this.firestore, 'users');
+        const snap = await getDocs(query(usersCollection, where('email', '==', user.email)));
+        if (!snap.empty) {
+          const data = snap.docs[0].data();
+          if (Array.isArray(data['clients'])) {
+            data['clients']
+              .filter((id: unknown) => typeof id === 'string' && id)
+              .forEach((id: string) => ids.add(id));
+          }
+          if (typeof data['client'] === 'string' && data['client']) {
+            ids.add(data['client']);
+          }
+          if (typeof data['clientId'] === 'string' && data['clientId']) {
+            ids.add(data['clientId']);
           }
         }
       }
 
-      if (!user.email) return [];
-
-      const usersCollection = collection(this.firestore, 'users');
-      const snap = await getDocs(query(usersCollection, where('email', '==', user.email)));
-      if (snap.empty) return [];
-      const data = snap.docs[0].data();
-      if (Array.isArray(data['clients'])) {
-        data['clients'].filter((id: unknown) => typeof id === 'string' && id).forEach((id: string) => ids.add(id));
-      }
-      if (typeof data['client'] === 'string' && data['client']) {
-        ids.add(data['client']);
-      }
-      if (typeof data['clientId'] === 'string' && data['clientId']) {
-        ids.add(data['clientId']);
-      }
       return [...ids];
     } catch {
       return [];
