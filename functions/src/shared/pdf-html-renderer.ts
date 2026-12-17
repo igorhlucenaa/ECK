@@ -158,7 +158,7 @@ export async function createPdfBufferFromHtml(html: string, options: HtmlPdfRend
         const flag = (globalThis as { __pdfLayoutReady?: boolean }).__pdfLayoutReady;
         return flag === true;
       },
-      { timeout: 20000 }
+      { timeout: 12000 }
     ).catch(() => undefined);
     await page.evaluate(() => {
       document.querySelectorAll('.pdf-johari-plot-image, .pdf-gap-chart-image, .pdf-svg-chart__image')

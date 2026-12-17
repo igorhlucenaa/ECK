@@ -1462,6 +1462,8 @@ export const generateReportPdf = onRequest(
     cors: true,
     timeoutSeconds: 540,
     memory: '4GiB',
+    /** Reduz cold start (Chromium) — crítico para PDF Leroy em produção. */
+    minInstances: 1,
   },
   async (req, res) => {
     if (req.method !== 'POST') {

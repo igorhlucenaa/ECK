@@ -265,8 +265,11 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Deve coincidir com PDF_RENDER_VIEWPORT em functions/src/shared/puppeteer-browser.ts */
   private static readonly PDF_RENDER_VIEWPORT_WIDTH_PX = 1240;
   /** Escala menor reduz bloqueio da main thread (html2canvas) sem perder legibilidade no Puppeteer. */
-  private static readonly PDF_HTML2CANVAS_SCALE = 1.5;
+  private static readonly PDF_HTML2CANVAS_SCALE = 1.25;
   private static cachedDocumentStylesForPdf: string | null = null;
+  /** Só estilos usados na pré-visualização — evita embutir CSS de todo o app no HTML do PDF. */
+  private static readonly PDF_STYLE_SELECTOR_RE =
+    /#report-preview|\.report-section|\.rp-|\.capa-|\.tabela-|\.pdf-|\.gap-|\.johari-|\.legend-|\.grid-|ngx-charts|mat-chip|\.angular-editor|\.freq-|\.destaque|echarts|survey/i;
 
   private toChartValue(value: number | null | undefined): number {
     if (value === null || value === undefined || isNaN(value)) {
@@ -4197,8 +4200,11 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private async exportReportPreviewAsPdfBlob(fileName: string): Promise<Blob> {
     return this.withPdfExportLayout(async () => {
+      this.updateExportWaitMessage(this.t('reports.export.preparingPreview'));
       const previewEl = await this.prepareReportPreviewForPdfExport();
+      this.updateExportWaitMessage(this.t('reports.export.buildingHtml'));
       const { html, options } = await this.buildReportPreviewHtml(previewEl, fileName);
+      this.updateExportWaitMessage(this.t('reports.export.generatingPdf'));
       return this.pdfMakeService.generateReportBlobFromHtml(html, fileName, options);
     });
   }
@@ -4538,6 +4544,20 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
    * Johari (plot-area) e Gap usam position:absolute/flex — no print (Chromium/WebKit, comum no Mac)
    * o bloco pode colapsar em altura zero e sobrepor a seção seguinte. Rasteriza antes do Puppeteer.
    */
+  /** JPEG reduz tamanho do HTML (~3–10×) vs PNG em gráficos rasterizados. */
+  private canvasToExportImageDataUrl(canvas: HTMLCanvasElement): string {
+    try {
+      return canvas.toDataURL('image/jpeg', 0.84);
+    } catch {
+      return canvas.toDataURL('image/png');
+    }
+  }
+
+  /**
+   * Johari (plot-area) usa layout absoluto e colapsa no print do Chromium.
+   * Defasagem (.gap-chart-container) imprime bem com CSS — rasterizar 4× tabelas longas
+   * era o maior custo de CPU no template Leroy (dezenas de linhas × html2canvas).
+   */
   private async replaceLayoutSensitiveChartsWithImages(
     source: HTMLElement,
     clone: HTMLElement
@@ -4568,7 +4588,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
         const img = document.createElement('img');
         img.className = className;
         img.alt = alt;
-        img.src = canvas.toDataURL('image/png');
+        img.src = this.canvasToExportImageDataUrl(canvas);
         img.setAttribute('width', String(Math.round(canvas.width / scale)));
         img.setAttribute('height', String(Math.round(canvas.height / scale)));
         img.style.width = '100%';
@@ -4588,22 +4608,14 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       clone.querySelectorAll('.report-section--johari .plot-area')
     ) as HTMLElement[];
 
-    for (let i = 0; i < sourceJohariPlots.length; i++) {
-      const clonePlot = cloneJohariPlots[i];
-      if (!clonePlot) continue;
-      await captureToImage(sourceJohariPlots[i], clonePlot, 'pdf-johari-plot-image', 'Janela de Johari');
-      await this.yieldToMainThread();
-    }
-
-    const sourceGapCharts = Array.from(source.querySelectorAll('.gap-chart-container')) as HTMLElement[];
-    const cloneGapCharts = Array.from(clone.querySelectorAll('.gap-chart-container')) as HTMLElement[];
-
-    for (let i = 0; i < sourceGapCharts.length; i++) {
-      const cloneGap = cloneGapCharts[i];
-      if (!cloneGap) continue;
-      await captureToImage(sourceGapCharts[i], cloneGap, 'pdf-gap-chart-image', 'Gráfico de defasagem');
-      await this.yieldToMainThread();
-    }
+    await Promise.all(
+      sourceJohariPlots.map((sourcePlot, i) => {
+        const clonePlot = cloneJohariPlots[i];
+        if (!clonePlot) return Promise.resolve();
+        return captureToImage(sourcePlot, clonePlot, 'pdf-johari-plot-image', 'Janela de Johari');
+      })
+    );
+    await this.yieldToMainThread();
   }
 
   private stampPdfExportRootStyles(root: HTMLElement): void {
@@ -4663,7 +4675,6 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     const clone = previewEl.cloneNode(true) as HTMLElement;
     this.stampPdfExportRootStyles(clone);
     await this.replaceCanvasWithImagesAsync(previewEl, clone);
-    await this.replaceEchartsHostsWithImagesAsync(previewEl, clone);
     await this.yieldToMainThread();
     this.replaceNgxChartsWithSvgImages(previewEl, clone);
     this.preserveSvgDimensions(previewEl, clone);
@@ -5279,7 +5290,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       } else {
         waitImages();
       }
-      setTimeout(markReady, 10000);
+      setTimeout(markReady, 4000);
     })();
   </script>
 </body>
@@ -5398,17 +5409,40 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  private static cssRuleTextForPdf(rule: CSSRule): string {
+    const selectorRe = ReportsComponent.PDF_STYLE_SELECTOR_RE;
+
+    if (rule instanceof CSSStyleRule) {
+      return selectorRe.test(rule.selectorText) ? rule.cssText : '';
+    }
+    if (typeof CSSMediaRule !== 'undefined' && rule instanceof CSSMediaRule) {
+      const inner = Array.from(rule.cssRules)
+        .map((innerRule) => ReportsComponent.cssRuleTextForPdf(innerRule))
+        .filter(Boolean)
+        .join('\n');
+      return inner ? `@media ${rule.conditionText}{${inner}}` : '';
+    }
+    if (typeof CSSFontFaceRule !== 'undefined' && rule instanceof CSSFontFaceRule) {
+      return /roboto|helvetica|material icons/i.test(rule.cssText) ? rule.cssText : '';
+    }
+    if (typeof CSSKeyframesRule !== 'undefined' && rule instanceof CSSKeyframesRule) {
+      return selectorRe.test(rule.name) ? rule.cssText : '';
+    }
+    return '';
+  }
+
   private collectDocumentStyles(): string {
     if (ReportsComponent.cachedDocumentStylesForPdf) {
       return ReportsComponent.cachedDocumentStylesForPdf;
     }
 
     const inlineStyles = Array.from(document.head.querySelectorAll('style'))
-      .map(style => style.innerHTML)
+      .map((style) => style.innerHTML)
+      .filter((text) => ReportsComponent.PDF_STYLE_SELECTOR_RE.test(text))
       .join('\n');
 
     const sameOriginStyles = Array.from(document.styleSheets)
-      .map(sheet => {
+      .map((sheet) => {
         const href = (sheet as CSSStyleSheet).href;
         if (href && new URL(href, document.baseURI || window.location.href).origin !== window.location.origin) {
           return '';
@@ -5416,7 +5450,8 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
 
         try {
           return Array.from(sheet.cssRules)
-            .map(rule => rule.cssText)
+            .map((rule) => ReportsComponent.cssRuleTextForPdf(rule))
+            .filter(Boolean)
             .join('\n');
         } catch {
           return '';
@@ -5484,7 +5519,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
       if (!clonedCanvas) continue;
 
       try {
-        const dataUrl = sourceCanvas.toDataURL('image/png');
+        const dataUrl = this.canvasToExportImageDataUrl(sourceCanvas);
         if (!dataUrl) continue;
 
         const img = document.createElement('img');
@@ -5498,7 +5533,7 @@ export class ReportsComponent implements OnInit, AfterViewInit, OnDestroy {
         // canvas externo — mantém no clone
       }
 
-      if (index > 0 && index % 2 === 0) {
+      if (index > 0 && index % 3 === 0) {
         await this.yieldToMainThread();
       }
     }

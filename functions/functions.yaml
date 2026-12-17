@@ -166,7 +166,7 @@
     "generateReportPdf": {
       "availableMemoryMb": 4096,
       "timeoutSeconds": 540,
-      "minInstances": null,
+      "minInstances": 1,
       "maxInstances": null,
       "ingressSettings": null,
       "concurrency": null,
