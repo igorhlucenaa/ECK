@@ -703,6 +703,44 @@ async function sendAssessmentEmail(
     html: emailHtml,
   });
 
+  // Fonte de verdade do link público (collection assessmentLinks) — não só array no participante
+  const db = getDb();
+  const existingLinksSnap = await db
+    .collection('assessmentLinks')
+    .where('participantId', '==', participantId)
+    .where('assessmentId', '==', assessmentId)
+    .get();
+
+  const preferDoc =
+    existingLinksSnap.docs.find((d) => {
+      const st = normalizeOptionalString(d.data()['status']) || '';
+      return st !== 'cancelled' && st !== 'expired';
+    }) ?? existingLinksSnap.docs[0];
+
+  const linkDocBase: Record<string, unknown> = {
+    assessmentId,
+    participantId,
+    token,
+    clientId: clientId || '',
+    projectId: projectId || '',
+    sentAt: admin.firestore.FieldValue.serverTimestamp(),
+    status: 'pending',
+    participantEmail: email,
+    emailTemplate: templateId,
+    creditReserved: participantType === 'avaliado' && participantData.creditReserved === true,
+  };
+  if (evaluatedParticipantId) {
+    linkDocBase.avaliadoId = evaluatedParticipantId;
+  } else if (participantAvaliadoId) {
+    linkDocBase.avaliadoId = participantAvaliadoId;
+  }
+
+  if (preferDoc) {
+    await preferDoc.ref.set(linkDocBase, { merge: true });
+  } else {
+    await db.collection('assessmentLinks').add(linkDocBase);
+  }
+
   await participantRef.update({
     deliveryStatus: 'sent',
     lastEmailSentAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -1560,56 +1598,44 @@ async function sincronizarCreditosCliente(clientId: string): Promise<void> {
     .where('status', '==', 'Aprovado')
     .get();
 
-  const orders = ordersSnap.docs
-    .filter(d => {
-      return !isExpiredAtEndOfDay(
-        d.data()['validityDate'] as admin.firestore.Timestamp | undefined
-      );
-    })
-    .sort((a, b) => {
-      const tA = (a.data()['createdAt'] as admin.firestore.Timestamp | undefined)?.toMillis() ?? 0;
-      const tB = (b.data()['createdAt'] as admin.firestore.Timestamp | undefined)?.toMillis() ?? 0;
-      return tA - tB;
-    })
-    .map(d => ({ id: d.id, credits: (d.data()['credits'] as number) || 0 }));
-
-  // 2. Links concluídos deste cliente
-  const completedSnap = await db
-    .collection('assessmentLinks')
-    .where('clientId', '==', clientId)
-    .where('status', '==', 'completed')
-    .get();
-  const used = completedSnap.size;
-
-  // 3. Links pendentes com crédito reservado deste cliente
+  // 2. Reservados / consumidos = avaliados (1 crédito por avaliado), não cada link completed
   const reservedSnap = await db
-    .collection('assessmentLinks')
+    .collection('participants')
     .where('clientId', '==', clientId)
     .where('creditReserved', '==', true)
-    .where('status', '==', 'pending')
+    .where('creditConsumed', '==', false)
     .get();
   const reserved = reservedSnap.size;
 
-  // 4. Calcula saldo disponível
-  const purchased = orders.reduce((sum, o) => sum + o.credits, 0);
-  const available = Math.max(0, purchased - used - reserved);
+  const consumedSnap = await db
+    .collection('participants')
+    .where('clientId', '==', clientId)
+    .where('creditConsumed', '==', true)
+    .get();
+  const used = consumedSnap.size;
 
-  // 5. FIFO: atualiza remainingCredits por pedido + cliente num único batch
-  const batch = db.batch();
-
-  let toDeduct = used;
-  for (const order of orders) {
-    const consumed = Math.min(toDeduct, order.credits);
-    const remaining = order.credits - consumed;
-    toDeduct -= consumed;
-    batch.update(db.collection('creditOrders').doc(order.id), {
-      remainingCredits: remaining,
-    });
+  // 3. Saldo = soma remainingCredits dos pedidos válidos (FIFO)
+  let available = 0;
+  for (const d of ordersSnap.docs) {
+    if (
+      isExpiredAtEndOfDay(d.data()['validityDate'] as admin.firestore.Timestamp | undefined)
+    ) {
+      continue;
+    }
+    const data = d.data();
+    const remaining =
+      typeof data['remainingCredits'] === 'number'
+        ? (data['remainingCredits'] as number)
+        : (data['credits'] as number) || 0;
+    available += Math.max(0, remaining);
   }
 
+  // Atualiza saldo do cliente (alinhado ao painel de créditos / participants)
+  const batch = db.batch();
+
   batch.update(db.collection('clients').doc(clientId), {
-    credits:        available,
-    creditsUsed:    used,
+    credits: available,
+    consumedCredits: used,
     reservedCredits: reserved,
   });
 

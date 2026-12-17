@@ -88,25 +88,26 @@ export class AssessmentComponent implements OnInit, OnDestroy {
       return;
     }
 
-    // Encontra o link mais relevante (prioritize: pending > completed > others)
     const docs = linkSnap.docs;
-    const pendingDoc = docs.find(d => d.data()['status'] === 'pending');
-    const completedDoc = docs.find(d => d.data()['status'] === 'completed');
-    const activeDoc = pendingDoc ?? completedDoc ?? docs[0];
-    const activeStatus: string = activeDoc.data()['status'];
+    const viableDocs = docs.filter(
+      (d) => !['cancelled', 'expired'].includes(String(d.data()['status'] || ''))
+    );
+
+    if (viableDocs.length === 0) {
+      this.linkCancelled = true;
+      return;
+    }
+
+  // pending > completed > demais (sent, etc.)
+    const activeDoc =
+      viableDocs.find((d) => d.data()['status'] === 'pending') ??
+      viableDocs.find((d) => d.data()['status'] === 'completed') ??
+      viableDocs[0];
+    const activeStatus: string = activeDoc.data()['status'] || '';
 
     if (activeStatus === 'expired') {
       this.showExpiredScreen = true;
       return;
-    }
-
-    if (activeStatus === 'cancelled') {
-      // Verifica se há algum link que não seja cancelled
-      const hasActive = docs.some(d => !['cancelled', 'expired'].includes(d.data()['status']));
-      if (!hasActive) {
-        this.linkCancelled = true;
-        return;
-      }
     }
 
     const participantRef = doc(this.firestore, `participants/${participantId}`);

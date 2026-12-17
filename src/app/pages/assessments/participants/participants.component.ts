@@ -1729,6 +1729,16 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
           throw new Error(`Erro ao enviar e-mail para ${participant.email}: ${await response.text()}`);
         }
 
+        let emailToken: string | undefined;
+        try {
+          const sendBody = await response.json();
+          if (sendBody?.token && typeof sendBody.token === 'string') {
+            emailToken = sendBody.token;
+          }
+        } catch {
+          /* corpo vazio ou não-JSON */
+        }
+
         const assessmentLinkQuery = query(
           collection(this.firestore, 'assessmentLinks'),
           where('participantId', '==', participant.id),
@@ -1743,7 +1753,17 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
           templateId: selectedTemplateId,
         };
 
-        if (existingLinksSnapshot.empty) {
+        const pickLinkDoc = () => {
+          if (existingLinksSnapshot.empty) return null;
+          const nonTerminal = existingLinksSnapshot.docs.find(
+            (d) => !['cancelled', 'expired'].includes(String(d.data()['status'] || ''))
+          );
+          return nonTerminal ?? existingLinksSnapshot.docs[0];
+        };
+
+        const existingLinkDocRef = pickLinkDoc();
+
+        if (!existingLinkDocRef) {
           const assessmentLinkDoc = doc(collection(this.firestore, 'assessmentLinks'));
           const linkData: any = {
             assessmentId: selectedAssessmentId,
@@ -1761,6 +1781,7 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
             emailHistory: [inviteHistoryEntry],
             creditReserved: false,
           };
+          if (emailToken) linkData['token'] = emailToken;
           if (participant.type === 'avaliador' && participant.avaliadoId) {
             linkData['avaliadoId'] = participant.avaliadoId;
           }
@@ -1777,20 +1798,28 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
           }
           await setDoc(assessmentLinkDoc, linkData);
         } else {
-          const existingLinkDoc = existingLinksSnapshot.docs[0];
+          const existingLinkDoc = existingLinkDocRef!;
           const existingData = existingLinkDoc.data();
-          const isPending = existingData['status'] !== 'completed';
+          const isCompleted = existingData['status'] === 'completed';
           const updateData: any = {
             sentAt: new Date(),
             emailTemplate: selectedTemplateId,
-            status: isPending ? 'pending' : 'completed',
+            status: isCompleted ? 'completed' : 'pending',
             emailHistory: arrayUnion(inviteHistoryEntry),
             creditReserved: false,
+            clientId:
+              participant.clientId ||
+              this.filterClient ||
+              reminderClientId ||
+              existingData['clientId'] ||
+              '',
+            projectId: participant.projectId || projectIdForDeadline || existingData['projectId'],
           };
+          if (emailToken) updateData['token'] = emailToken;
           if (participant.type !== 'avaliado' && participant.avaliadoId) {
             updateData['avaliadoId'] = participant.avaliadoId;
           }
-          if (isPending && !existingData['nextReminderAt'] && reminderSettings) {
+          if (!isCompleted && !existingData['nextReminderAt'] && reminderSettings) {
             updateData['nextReminderAt'] = Timestamp.fromDate(
               this.computeNextReminderAt(
                 reminderSettings.startDate,
