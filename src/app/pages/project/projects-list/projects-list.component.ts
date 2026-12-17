@@ -459,13 +459,17 @@ export class ProjectsListComponent implements OnInit {
           where('projectId', '==', projectId),
           where('status', '==', 'completed')
         );
-        const projectLinksSnapshot = await getDocs(projectLinksQuery);
-        projectLinksSnapshot.docs.forEach((linkDoc) => {
-          const participantId = linkDoc.data()['participantId'];
-          if (participantIdSet.has(participantId)) {
-            completedParticipants.add(participantId);
-          }
-        });
+        try {
+          const projectLinksSnapshot = await getDocs(projectLinksQuery);
+          projectLinksSnapshot.docs.forEach((linkDoc) => {
+            const participantId = linkDoc.data()['participantId'];
+            if (participantIdSet.has(participantId)) {
+              completedParticipants.add(participantId);
+            }
+          });
+        } catch (linkErr) {
+          console.warn(`[Projects] links por projectId ${projectId}:`, linkErr);
+        }
 
         // Fallback legado: links sem projectId, mas da avaliação vinculada ao projeto
         if (projectAssessmentId) {
@@ -477,10 +481,14 @@ export class ProjectsListComponent implements OnInit {
               where('assessmentId', '==', projectAssessmentId),
               where('status', '==', 'completed')
             );
-            const legacyLinksSnapshot = await getDocs(legacyLinksQuery);
-            legacyLinksSnapshot.docs.forEach((linkDoc) => {
-              completedParticipants.add(linkDoc.data()['participantId']);
-            });
+            try {
+              const legacyLinksSnapshot = await getDocs(legacyLinksQuery);
+              legacyLinksSnapshot.docs.forEach((linkDoc) => {
+                completedParticipants.add(linkDoc.data()['participantId']);
+              });
+            } catch (linkErr) {
+              console.warn(`[Projects] links legados projeto ${projectId}:`, linkErr);
+            }
           }
         }
 

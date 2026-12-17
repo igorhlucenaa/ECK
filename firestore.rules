@@ -79,6 +79,12 @@ service cloud.firestore {
       return isMaster() || clientAllowed(request.resource.data.clientId);
     }
 
+    function incomingParticipantOk() {
+      return isMaster()
+        || incomingClientOk()
+        || (request.resource.data.projectId is string && projectClientAllowed(request.resource.data.projectId));
+    }
+
   // Em create, usar request.resource — resource ainda não existe (ex.: creditTransactions).
     function incomingShareClient() {
       return isMaster()
@@ -96,7 +102,8 @@ service cloud.firestore {
       return isMaster()
         || data.isGlobalTemplate == true
         || clientAllowed(data.clientId)
-        || (data.projectId is string && projectAllowed(data.projectId));
+        || (data.projectId is string && projectAllowed(data.projectId))
+        || (data.projectId is string && projectClientAllowed(data.projectId));
     }
 
     function projectClientAllowed(projectId) {
@@ -106,11 +113,39 @@ service cloud.firestore {
         && clientAllowed(get(/databases/$(database)/documents/projects/$(projectId)).data.clientId);
     }
 
-    function assessmentLinkReadable(data) {
+    function assessmentInClientScope(assessmentId) {
+      return assessmentId is string
+        && assessmentId != ''
+        && exists(/databases/$(database)/documents/assessments/$(assessmentId))
+        && canReadAssessment(assessmentId);
+    }
+
+    function dataClientOrProjectScope(data) {
       return isMaster()
         || (data.clientId is string && clientAllowed(data.clientId))
         || (data.projectId is string && projectAllowed(data.projectId))
         || (data.projectId is string && projectClientAllowed(data.projectId));
+    }
+
+    function assessmentLinkReadable(data) {
+      return dataClientOrProjectScope(data)
+        || (data.assessmentId is string && assessmentInClientScope(data.assessmentId));
+    }
+
+    function assessmentLinkWritable(data) {
+      return isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && (
+          dataClientOrProjectScope(data)
+          || (data.assessmentId is string && assessmentInClientScope(data.assessmentId))
+        ));
+    }
+
+    function participantMutable(data) {
+      return isMaster()
+        || (hasAccessDoc() && access().role == 'admin_client' && (
+          clientAllowed(data.clientId)
+          || (data.projectId is string && projectClientAllowed(data.projectId))
+        ));
     }
 
     match /userAccess/{uid} {
@@ -138,7 +173,8 @@ service cloud.firestore {
       allow read: if isPublic()
         || isMaster()
         || clientAllowed(resource.data.clientId)
-        || projectAllowed(projectId);
+        || projectAllowed(projectId)
+        || projectClientAllowed(projectId);
       allow create: if isSignedIn() && incomingClientOk();
       allow update, delete: if isMaster()
         || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
@@ -150,9 +186,8 @@ service cloud.firestore {
         || clientAllowed(resource.data.clientId)
         || projectAllowed(resource.data.projectId)
         || (resource.data.projectId is string && projectClientAllowed(resource.data.projectId));
-      allow create: if isSignedIn() && incomingClientOk();
-      allow update, delete: if isMaster()
-        || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
+      allow create: if isSignedIn() && incomingParticipantOk();
+      allow update, delete: if participantMutable(resource.data);
     }
 
     match /assessments/{assessmentId} {
@@ -160,7 +195,8 @@ service cloud.firestore {
         || isMaster()
         || resource.data.isGlobalTemplate == true
         || clientAllowed(resource.data.clientId)
-        || (resource.data.projectId is string && projectAllowed(resource.data.projectId));
+        || (resource.data.projectId is string && projectAllowed(resource.data.projectId))
+        || (resource.data.projectId is string && projectClientAllowed(resource.data.projectId));
       allow create: if isSignedIn() && (isMaster() || incomingClientOk());
       allow update, delete: if isMaster()
         || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
@@ -172,9 +208,10 @@ service cloud.firestore {
 
     match /assessmentLinks/{linkId} {
       allow read: if isPublic() || assessmentLinkReadable(resource.data);
-      allow write: if isPublic()
-        || isMaster()
-        || (hasAccessDoc() && access().role == 'admin_client' && clientAllowed(resource.data.clientId));
+      allow create: if isPublic() || assessmentLinkWritable(request.resource.data);
+      allow update: if isPublic()
+        || (assessmentLinkWritable(resource.data) && assessmentLinkWritable(request.resource.data));
+      allow delete: if isMaster() || (hasAccessDoc() && access().role == 'admin_client' && assessmentLinkWritable(resource.data));
     }
 
     match /reports/{reportId} {

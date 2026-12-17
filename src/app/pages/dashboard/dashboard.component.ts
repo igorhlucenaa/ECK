@@ -359,10 +359,19 @@ export class DashboardComponent implements OnInit {
       );
     }
 
-    if (this.userRole === 'admin_master') {
-      await this.loadMasterData();
-    } else {
-      await this.loadClientData();
+    try {
+      if (this.userRole === 'admin_master') {
+        await this.loadMasterData();
+      } else {
+        await this.loadClientData();
+      }
+    } catch (err) {
+      console.error('[Dashboard] Erro ao carregar dados:', err);
+      this.snackBar.open(
+        this.translate.instant('Erro ao carregar dashboard'),
+        this.translate.instant('Fechar'),
+        { duration: 5000 }
+      );
     }
 
     this.isLoading = false;
@@ -547,12 +556,16 @@ export class DashboardComponent implements OnInit {
       const batchSize = 10;
       for (let i = 0; i < pIds.length; i += batchSize) {
         const batch = pIds.slice(i, i + batchSize);
-        const [compSnap, pendSnap] = await Promise.all([
-          getDocs(query(collection(this.firestore, 'assessmentLinks'), where('participantId', 'in', batch), where('status', '==', 'completed'))),
-          getDocs(query(collection(this.firestore, 'assessmentLinks'), where('participantId', 'in', batch), where('status', '==', 'pending'))),
-        ]);
-        compSnap.docs.forEach(d => completedParticipantIds.add(d.data()['participantId']));
-        pendSnap.docs.forEach(d => pendingParticipantIds.add(d.data()['participantId']));
+        try {
+          const [compSnap, pendSnap] = await Promise.all([
+            getDocs(query(collection(this.firestore, 'assessmentLinks'), where('participantId', 'in', batch), where('status', '==', 'completed'))),
+            getDocs(query(collection(this.firestore, 'assessmentLinks'), where('participantId', 'in', batch), where('status', '==', 'pending'))),
+          ]);
+          compSnap.docs.forEach(d => completedParticipantIds.add(d.data()['participantId']));
+          pendSnap.docs.forEach(d => pendingParticipantIds.add(d.data()['participantId']));
+        } catch (linkErr) {
+          console.warn('[Dashboard] assessmentLinks indisponível para lote de participantes:', linkErr);
+        }
       }
     }
 

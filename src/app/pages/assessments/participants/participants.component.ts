@@ -1748,8 +1748,12 @@ export class ParticipantsComponent implements OnInit, AfterViewInit {
           const linkData: any = {
             assessmentId: selectedAssessmentId,
             participantId: participant.id,
-            clientId: participant.clientId,
-            projectId: participant.projectId,
+            clientId:
+              participant.clientId ||
+              this.filterClient ||
+              reminderClientId ||
+              '',
+            projectId: participant.projectId || projectIdForDeadline,
             sentAt: new Date(),
             status: 'pending',
             emailTemplate: selectedTemplateId,
